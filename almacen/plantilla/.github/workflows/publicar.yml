@@ -1,9 +1,7 @@
 name: Publicar himnos
 on:
   push:
-    branches: [main]
-    paths: ['himnos/**', 'letras/**', 'lista.json', 'claves-publicas.txt', 'publicar.mjs']
-  workflow_dispatch:
+    branches: [himnos]
 
 permissions:
   contents: write
@@ -13,7 +11,7 @@ concurrency:
 
 jobs:
   publicar:
-    # Si el repositorio dejara de ser privado, no se publica nada más.
+    # Si el repositorio volviera a ser público, no se publica nada más.
     if: github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 20
