@@ -158,7 +158,7 @@ test('con la pantalla encendida no regala el aprobado', async ({ page }) => {
   await descargar(page);
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('fase0-registro')!.includes('"completa"')), { timeout: 60_000 }).toBe(true);
-  await expect(estado(page, 3)).toHaveText('✗ Falló');
+  await expect(estado(page, 3)).toHaveText('… Incompleta');
 });
 
 test('pausar, seguir y detener', async ({ page }) => {
@@ -198,4 +198,52 @@ test('cabe en 360 px y los botones miden al menos 48 px', async ({ page }, info)
     expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   }
   await page.screenshot({ path: `reports/${info.project.name}.png`, fullPage: true });
+});
+
+test('si el sistema la para justo al cambiar de pista, la reanuda; si es a mitad, no', async ({ page }) => {
+  await simular(page, 1);
+  await abrir(page);
+  await descargar(page);
+  await page.evaluate(() => {
+    // El primer play() se interrumpe enseguida, como hizo un Android real.
+    const tocar = HTMLMediaElement.prototype.play;
+    let n = 0;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      (window as unknown as { audio: HTMLMediaElement }).audio = this;
+      const p = tocar.call(this);
+      if (n++ === 0) this.pause();
+      return p;
+    };
+  });
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  const registro = () => page.evaluate(() => localStorage.getItem('fase0-registro')!);
+  await expect.poll(registro).toContain('reintento 1');
+  await expect.poll(registro).toContain('"suena"');
+  await page.evaluate(() => (window as unknown as { audio: HTMLMediaElement }).audio.pause());
+  await expect(page.locator('.barra').getByRole('button', { name: 'Seguir' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.barra').getByRole('button', { name: 'Seguir' })).toBeVisible();
+  expect((await registro()).match(/reintento/g)).toHaveLength(1);
+});
+
+test('app y web abiertas a la vez: solo suena una y ninguna borra lo anotado por la otra', async ({ page, context }) => {
+  await simular(page, 1);
+  await abrir(page);
+  await descargar(page);
+  const otra = await context.newPage();
+  await simular(otra, 1);
+  await otra.goto('/');
+  await expect(estado(otra, 2)).toHaveText('✓ Superada');
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.locator('.barra')).toContainText('Tono 1');
+  await otra.bringToFront();
+  await otra.getByRole('radio', { name: 'Audio continuo' }).check();
+  await otra.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.locator('.barra')).toBeHidden();
+  await expect(otra.locator('.barra')).toContainText('Tono 1');
+  await expect.poll(() => otra.evaluate(() => {
+    const ev = JSON.parse(localStorage.getItem('fase0-registro')!) as Array<{ tipo: string; metodo?: string }>;
+    return `${ev.filter((e) => e.tipo === 'abrir').length} ${ev.filter((e) => e.tipo === 'inicio').map((e) => e.metodo).join()}`;
+  })).toBe('2 cambio,continuo');
 });

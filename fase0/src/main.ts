@@ -9,9 +9,9 @@ import tonos from './tonos.json';
 import { bloqueo, mandos, reabrir, sinInternet, type Evento, type Metodo, type Veredicto } from './veredicto.ts';
 
 const METODOS: ReadonlyArray<[Metodo, string, string]> = [
-  ['cambio', 'Método 1 · Cambio normal', 'Pruébalo primero. Si se supera, no hacen falta los otros.'],
-  ['anticipado', 'Método 2 · Cambio anticipado', 'Solo si falla el 1.'],
-  ['continuo', 'Método 3 · Audio continuo', 'Solo si fallan el 1 y el 2.'],
+  ['cambio', 'Método 1 · Cambio normal', 'Empieza por este.'],
+  ['anticipado', 'Método 2 · Cambio anticipado', 'Opcional.'],
+  ['continuo', 'Método 3 · Audio continuo', 'Pruébalo también, aunque el 1 funcione.'],
 ];
 const NOMBRES = { pendiente: 'Pendiente', superada: '✓ Superada', fallida: '✗ Falló', incompleta: '… Incompleta' } as const;
 
@@ -105,7 +105,7 @@ for (const [id, nombre, nota] of METODOS) {
 }
 const pBloqueo = paso(
   '3. Pantalla bloqueada',
-  el('ol', {}, el('li', {}, 'Toca «Empezar» y comprueba que suena.'), el('li', {}, 'Bloquea la pantalla enseguida y no la toques durante 4 minutos.'), el('li', {}, 'Cada pista empieza con tantas campanadas como su número. Al oír 10, desbloquea.')),
+  el('ol', {}, el('li', {}, 'Toca «Empezar» y comprueba que suena.'), el('li', {}, 'Bloquea la pantalla enseguida y no la enciendas, ni para mirar la hora.'), el('li', {}, 'Son 4 minutos. Desbloquea cuando lleve un rato en silencio.')),
   grupo,
   el('div', { class: 'fila' }, bEmpezar),
 );

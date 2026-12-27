@@ -33,7 +33,7 @@ describe('pantalla bloqueada', () => {
     expect(bloqueo([...sesion(9), fin(220 * s, 'completa')], 'cambio', 1e9).estado).toBe('fallida');
   });
   it('no vale si una transición ocurrió con la pantalla encendida', () => {
-    expect(bloqueo([...sesion(10, 600, 5), fin(241 * s, 'completa')], 'cambio', 1e9).estado).toBe('fallida');
+    expect(bloqueo([...sesion(10, 600, 5), fin(241 * s, 'completa')], 'cambio', 1e9)).toMatchObject({ estado: 'incompleta', detalle: expect.stringContaining('pista 6') });
   });
   it('no vale con más de 3 s de silencio entre pistas', () => {
     expect(bloqueo([...sesion(10, 3000), fin(241 * s, 'completa')], 'cambio', 1e9).estado).toBe('superada');
@@ -48,9 +48,15 @@ describe('pantalla bloqueada', () => {
     expect(bloqueo(sesion(3), 'cambio', 60 * s)).toMatchObject({ estado: 'incompleta', detalle: expect.stringContaining('Sigue sonando') });
   });
   it('en pausa no es un fallo; al reanudar vuelve a contar', () => {
-    const p: Evento = { t: 50 * s, oculto: true, tipo: 'pausa' };
+    const p: Evento = { t: 50 * s, oculto: true, tipo: 'pausa', quien: 'usuario' };
     expect(bloqueo([...sesion(3), p], 'cambio', 1e9).detalle).toContain('pausa');
     expect(bloqueo([...sesion(3), p, { t: 51 * s, oculto: true, tipo: 'reanuda' }], 'cambio', 1e9).estado).toBe('fallida');
+  });
+  it('si el teléfono la para a oscuras, es un fallo aunque luego la detengas', () => {
+    const p: Evento = { t: 50 * s, oculto: true, tipo: 'pausa', quien: 'sistema' };
+    const v = bloqueo([...sesion(3), p, fin(99 * s, 'detenida')], 'cambio', 1e9);
+    expect(v).toMatchObject({ estado: 'fallida', detalle: expect.stringContaining('después de la pista 3') });
+    expect(bloqueo([inicio(0), cambia(0, 0), p, suena(60 * s, 0)], 'cambio', 1e9).detalle).toContain('después de la pista 0');
   });
   it('si la detienes, queda incompleta', () => {
     expect(bloqueo([...sesion(4), fin(99 * s, 'detenida')], 'cambio', 1e9).estado).toBe('incompleta');
@@ -116,5 +122,30 @@ describe('reabrir', () => {
     expect(reabrir([abrir(0), suena(1, 0), abrir(5), error]).estado).toBe('fallida');
     expect(reabrir([abrir(0), suena(1, 0), abrir(5), suena(6, 0), abrir(8), error]).estado).toBe('fallida');
     expect(reabrir([abrir(0), suena(1, 0), abrir(5), error, suena(12, 0)]).estado).toBe('superada');
+  });
+});
+
+describe('informe real de un Android, 27 de diciembre de 2026', () => {
+  const REGISTRO = `7:07:58 visible inicio anticipado
+7:07:58 visible cambia 0|7:07:59 visible suena 0|7:08:03 apagada oculta|7:08:22 apagada cambia 1|7:08:23 apagada suena 1
+7:08:46 apagada cambia 2|7:08:46 apagada pausa|7:09:24 visible visible|7:09:26 visible suena 2|7:09:29 visible fin detenida
+7:09:30 visible inicio continuo
+7:09:30 visible cambia 0|7:09:31 visible suena 0|7:09:35 apagada oculta|7:09:55 apagada cambia 1|7:09:55 apagada suena 1
+7:10:19 apagada cambia 2|7:10:19 apagada suena 2|7:10:43 apagada cambia 3|7:10:43 apagada suena 3|7:11:07 apagada cambia 4
+7:11:07 apagada suena 4|7:11:31 apagada cambia 5|7:11:31 apagada suena 5|7:11:55 apagada cambia 6|7:11:55 apagada suena 6
+7:12:16 visible visible|7:12:19 visible cambia 7|7:12:19 visible suena 7|7:12:33 apagada oculta|7:12:43 apagada cambia 8
+7:12:43 apagada suena 8|7:13:07 apagada cambia 9|7:13:08 apagada suena 9|7:13:31 apagada fin completa`;
+  const ev = REGISTRO.split(/[|\n]/).map((l) => {
+    const [h, luz, tipo, x] = l.split(' ');
+    const [a, b, c] = h!.split(':').map(Number);
+    const base = { t: ((a! * 60 + b!) * 60 + c!) * s, oculto: luz === 'apagada', tipo };
+    const extra = tipo === 'inicio' ? { metodo: x, pistas: 10 } : tipo === 'fin' ? { motivo: x } : tipo === 'suena' ? { pista: Number(x), duracion: 24.03 } : tipo === 'cambia' ? { pista: Number(x) } : { sonando: true };
+    return { ...base, ...extra } as Evento;
+  });
+  it('método 2: el teléfono lo paró, no el usuario', () => {
+    expect(bloqueo(ev, 'anticipado', 1e9)).toMatchObject({ estado: 'fallida', detalle: expect.stringContaining('por su cuenta después de la pista 2') });
+  });
+  it('método 3: sonó sin cortes, solo falta repetirlo sin encender la pantalla', () => {
+    expect(bloqueo(ev, 'continuo', 1e9)).toMatchObject({ estado: 'incompleta', detalle: expect.stringContaining('sin cortes') });
   });
 });

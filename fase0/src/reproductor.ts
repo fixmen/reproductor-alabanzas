@@ -11,6 +11,9 @@ import type { Metodo } from './veredicto.ts';
 
 const ANTICIPO = 0.4;
 const YA_SUENA = 0.5;
+/** Una pausa sin que nadie la pida, justo al cambiar de pista, se intenta remediar. */
+const VENTANA_CAMBIO = 2000;
+const MAX_REINTENTOS = 3;
 
 export class Reproductor {
   readonly #a: HTMLAudioElement;
@@ -23,6 +26,10 @@ export class Reproductor {
   #confirmada = -1;
   #activo = false;
   #intento = 0;
+  #pausaPedida = false;
+  #cambioEn = 0;
+  #reintentos = 0;
+  readonly #canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('fase0-reproductor') : undefined;
   alCambiar: (() => void) | undefined;
 
   constructor(audio: HTMLAudioElement, registro: Registro) {
@@ -35,7 +42,7 @@ export class Reproductor {
       this.alCambiar?.();
     });
     audio.addEventListener('pause', () => {
-      if (this.#activo && !audio.ended && !audio.error) registro.anotar({ tipo: 'pausa' });
+      if (this.#activo && !audio.ended && !audio.error) this.#alPausar();
       this.#estadoSistema();
     });
     audio.addEventListener('playing', () => {
@@ -43,6 +50,12 @@ export class Reproductor {
       this.#estadoSistema();
     });
     this.#mandos();
+    // Si se abre a la vez en la app y en el navegador, solo suena la última que se puso.
+    this.#canal?.addEventListener('message', () => {
+      if (!this.#activo) return;
+      registro.anotar({ tipo: 'nota', texto: 'se detuvo: empezó a sonar en otra ventana' });
+      this.detener();
+    });
   }
 
   get activo(): boolean { return this.#activo; }
@@ -73,6 +86,7 @@ export class Reproductor {
 
   empezar(): void {
     if (this.#pistas.length === 0) return;
+    this.#canal?.postMessage('suena aquí');
     this.#activo = true;
     this.#registro.anotar({ tipo: 'inicio', metodo: this.#metodo, pistas: this.#pistas.length });
     this.#ir(0);
@@ -81,7 +95,30 @@ export class Reproductor {
   alternar(): void {
     if (!this.#activo) this.empezar();
     else if (this.#a.paused) this.#tocar();
-    else this.#a.pause();
+    else this.#pausar();
+  }
+
+  #pausar(): void {
+    this.#pausaPedida = true;
+    this.#a.pause();
+  }
+
+  #alPausar(): void {
+    const quien = this.#pausaPedida ? 'usuario' : 'sistema';
+    this.#pausaPedida = false;
+    this.#registro.anotar({ tipo: 'pausa', quien });
+    if (quien === 'usuario') return;
+    const desde = Date.now() - this.#cambioEn;
+    this.#registro.anotar({ tipo: 'nota', texto: `parada a ${this.#a.currentTime.toFixed(1)} s, ${desde} ms tras el cambio, datos ${this.#a.readyState}, red ${this.#a.networkState}` });
+    // Lejos de un cambio puede ser una llamada o unos audífonos desconectados: ahí NO se reanuda.
+    if (this.#confirmada === this.#i || desde > VENTANA_CAMBIO || this.#reintentos >= MAX_REINTENTOS) return;
+    const n = ++this.#reintentos;
+    const intento = this.#intento;
+    setTimeout(() => {
+      if (!this.#activo || intento !== this.#intento || !this.#a.paused) return;
+      this.#registro.anotar({ tipo: 'nota', texto: `reintento ${n}` });
+      this.#tocar();
+    }, 250 * n);
   }
 
   detener(): void {
@@ -107,6 +144,8 @@ export class Reproductor {
   #ir(i: number): void {
     this.#i = i;
     this.#confirmada = -1;
+    this.#cambioEn = Date.now();
+    this.#reintentos = 0;
     this.#registro.anotar({ tipo: 'cambia', pista: i });
     this.#metadatos();
     if (this.#metodo === 'continuo') {
@@ -124,7 +163,10 @@ export class Reproductor {
   #tocar(): void {
     this.#a.play().catch((e: unknown) => {
       const x = e as DOMException;
-      if (x.name === 'AbortError') return; // Otra carga la reemplazó.
+      if (x.name === 'AbortError') { // Otra carga la reemplazó, o algo la pausó: se anota, no es un error.
+        this.#registro.anotar({ tipo: 'nota', texto: `play() interrumpido: ${x.message}` });
+        return;
+      }
       this.#registro.anotar({ tipo: 'error', texto: `play() ${x.name}: ${x.message}` });
     });
   }
@@ -176,7 +218,7 @@ export class Reproductor {
       } catch { /* mando que este navegador no conoce */ }
     };
     al('play', 'reproducir', () => this.#tocar());
-    al('pause', 'pausar', () => this.#a.pause());
+    al('pause', 'pausar', () => this.#pausar());
     al('nexttrack', 'siguiente', () => { if (this.#i + 1 < this.#pistas.length) this.#ir(this.#i + 1); });
     al('previoustrack', 'anterior', () => this.#ir(Math.max(0, this.#i - 1)));
   }

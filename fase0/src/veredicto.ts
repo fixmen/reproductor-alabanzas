@@ -7,7 +7,9 @@ export type Evento =
   | { t: number; oculto: boolean; tipo: 'inicio'; metodo: Metodo; pistas: number }
   | { t: number; oculto: boolean; tipo: 'cambia'; pista: number }
   | { t: number; oculto: boolean; tipo: 'suena'; pista: number; duracion: number }
-  | { t: number; oculto: boolean; tipo: 'pausa' | 'reanuda' }
+  | { t: number; oculto: boolean; tipo: 'pausa'; quien?: 'usuario' | 'sistema' }
+  | { t: number; oculto: boolean; tipo: 'reanuda' }
+  | { t: number; oculto: boolean; tipo: 'nota'; texto: string }
   | { t: number; oculto: boolean; tipo: 'mando'; accion: string }
   | { t: number; oculto: boolean; tipo: 'oculta' }
   | { t: number; oculto: boolean; tipo: 'visible'; sonando: boolean }
@@ -46,16 +48,25 @@ export function bloqueo(ev: readonly Evento[], metodo: Metodo, ahora: number): V
   let ultima: Extract<Evento, { tipo: 'suena' }> | null = null;
   let enPausa = false;
   let saltada = false;
+  let paradaEn = -1;
+  let vistaEn = -1;
+  let silencioLargo = false;
   for (const e of intento) {
     // Una pista saltada a mano no demuestra que el paso automático funcione.
     if (e.tipo === 'mando' && (e.accion === 'siguiente' || e.accion === 'anterior')) saltada = true;
     if (e.tipo === 'cambia') cambio = e.t;
-    else if (e.tipo === 'pausa') enPausa = true;
+    else if (e.tipo === 'pausa') {
+      enPausa = true;
+      // Nadie pulsó nada y la pantalla estaba apagada: la paró el teléfono.
+      if (e.oculto && e.quien !== 'usuario') paradaEn = ultima ? ultima.pista + 1 : 0;
+    }
     else if (e.tipo === 'reanuda') enPausa = false;
     else if (e.tipo === 'suena') {
       enPausa = false;
       const silencio: number = cambio === null ? 0 : e.t - cambio;
       cambio = null;
+      if (silencio > HUECO_MAXIMO) silencioLargo = true;
+      if (ultima && !e.oculto && vistaEn === -1) vistaEn = e.pista;
       const sigue: boolean = ultima !== null && !saltada && e.oculto && e.pista === ultima.pista + 1 && silencio <= HUECO_MAXIMO;
       seguidas = sigue ? seguidas + 1 : 1;
       hueco = sigue ? Math.max(hueco, silencio) : 0;
@@ -70,11 +81,16 @@ export function bloqueo(ev: readonly Evento[], metodo: Metodo, ahora: number): V
 
   const cuenta = `Llegó a ${mejor} de ${SEGUIDAS} pistas seguidas`;
   if (!ultima) return { estado: 'fallida', detalle: 'La primera pista no llegó a sonar' };
+  if (paradaEn !== -1) {
+    return { estado: 'fallida', detalle: `${cuenta}. El teléfono la detuvo por su cuenta después de la pista ${paradaEn}` };
+  }
   const final = intento.at(-1)!;
   if (final.tipo === 'fin') {
-    return final.motivo === 'completa'
-      ? { estado: 'fallida', detalle: `${cuenta}: alguna transición ocurrió con la pantalla encendida o con mucho silencio` }
-      : { estado: 'incompleta', detalle: `${cuenta} y la detuviste` };
+    if (final.motivo === 'detenida') return { estado: 'incompleta', detalle: `${cuenta} y la detuviste` };
+    if (silencioLargo) return { estado: 'fallida', detalle: `${cuenta}: hubo más de ${HUECO_MAXIMO / 1000} s de silencio entre pistas` };
+    return vistaEn !== -1
+      ? { estado: 'incompleta', detalle: `${cuenta}. Sonó entera y sin cortes, pero la pantalla se encendió en la pista ${vistaEn + 1}. Repítela sin tocar el teléfono` }
+      : { estado: 'fallida', detalle: `${cuenta}: faltaron pistas o se saltaron` };
   }
   if (enPausa) return { estado: 'incompleta', detalle: `${cuenta}. Está en pausa` };
   if (ahora - ultima.t > ultima.duracion * 1000 + GRACIA) {
