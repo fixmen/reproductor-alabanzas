@@ -1,4 +1,4 @@
-# Audios: viven en Cloudflare R2, nunca en este repositorio
+# Audios: viven solo en la rama privada «himnos», nunca junto al código
 *.mp3
 *.m4a
 *.aac

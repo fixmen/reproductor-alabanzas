@@ -1,5 +1,5 @@
 /**
- * Arma la carpeta del repositorio privado de himnos: plantilla + herramienta en un solo archivo.
+ * Arma el contenido de la rama privada «himnos»: plantilla + herramienta en un solo archivo.
  *   node herramientas/armar-almacen.ts <carpeta nueva>
  */
 import { cpSync, copyFileSync, existsSync, mkdirSync } from 'node:fs';

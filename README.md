@@ -34,7 +34,7 @@ npm run e2e         # la app completa en el navegador
 | `src/sw.plantilla.js` | Guarda la app en el dispositivo, con el hash de cada archivo |
 | `web` | Páginas de entrada, iconos, cabeceras y archivos públicos |
 | `herramientas/publicar.ts` | Prepara y firma el catálogo. No sube nada |
-| `herramientas/armar-almacen.ts` | Arma el repositorio privado de himnos con `almacen/plantilla` |
+| `herramientas/armar-almacen.ts` | Arma el contenido de la rama privada `himnos` con `almacen/plantilla` |
 | `herramientas/claves.html` | Crea las claves de firma en el navegador, sin red |
 | `fase0` | App de prueba. Usa tonos sintéticos creados con `herramientas/generar-tonos.ts` |
 | `pruebas` | Pruebas unitarias y de navegador |
