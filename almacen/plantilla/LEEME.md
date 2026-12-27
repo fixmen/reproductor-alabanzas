@@ -7,6 +7,7 @@ Repositorio **privado**. Lleva los audios originales y la lista firmada que lee 
 | `himnos/` | Los MP3 originales. No se modifican |
 | `letras/` | La letra de cada himno, en un `.txt` con el mismo nombre que su `id`. Es opcional |
 | `lista.json` | Título, intérprete, permiso y quién escuchó cada himno |
+| `lista-pendientes.json` | Fichas de himnos sin aprobar todavía. No se publican; para publicarlos se pasan a `lista.json` |
 | `claves-publicas.txt` | Las mismas claves públicas que lleva la app |
 | `publicar.mjs` | Herramienta que prepara y firma. Se genera desde el repositorio de la app |
 
