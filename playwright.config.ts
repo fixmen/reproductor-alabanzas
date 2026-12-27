@@ -9,6 +9,7 @@ export default defineConfig({
   retries: 0, // Una prueba que solo pasa al repetirla está rota.
   forbidOnly: !!process.env['CI'],
   workers: 2,
+  fullyParallel: false,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL: 'http://localhost:8787', trace: 'retain-on-failure' },
   projects: [
@@ -28,6 +29,6 @@ export default defineConfig({
       reuseExistingServer: false,
       env: { WRANGLER_SEND_METRICS: 'false' },
     },
-    { command: 'node pruebas/e2e/servidor-versiones.ts', url: 'http://localhost:8788/version.txt', reuseExistingServer: false },
+    { command: 'node pruebas/e2e/servidor-versiones.ts', url: 'http://localhost:8788/version.txt', reuseExistingServer: false, timeout: 120_000 },
   ],
 });

@@ -34,15 +34,20 @@ export function base(): Promise<IDBPDatabase<Esquema>> {
 
 const rango = (n: string): IDBKeyRange => IDBKeyRange.bound([n, 0], [n, Number.MAX_SAFE_INTEGER]);
 
+/** Lo mínimo que necesita de la base: un almacén «trozos» con clave [nombre, número]. */
 export class ProgresoIdb implements Progreso {
+  readonly #abrir: () => Promise<IDBPDatabase<Esquema>>;
+  constructor(abrir: () => Promise<unknown> = base) {
+    this.#abrir = abrir as () => Promise<IDBPDatabase<Esquema>>;
+  }
   async comprobados(n: string): Promise<Set<number>> {
-    return new Set((await (await base()).getAllKeys('trozos', rango(n))).map((k) => k[1]));
+    return new Set((await (await this.#abrir()).getAllKeys('trozos', rango(n))).map((k) => k[1]));
   }
   async anotar(n: string, i: number): Promise<void> {
-    await (await base()).put('trozos', true, [n, i]);
+    await (await this.#abrir()).put('trozos', true, [n, i]);
   }
   async olvidar(n: string, trozos?: readonly number[]): Promise<void> {
-    const db = await base();
+    const db = await this.#abrir();
     if (!trozos) await db.delete('trozos', rango(n));
     else {
       const tx = db.transaction('trozos', 'readwrite');

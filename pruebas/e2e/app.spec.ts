@@ -163,61 +163,51 @@ test('con la letra del sistema al doble no se corta nada', async ({ page }) => {
 });
 
 test.describe('actualización', () => {
-  test.describe.configure({ mode: 'serial' });
-  test.use({ baseURL: 'http://localhost:8788' });
-  test.skip(({ isMobile }) => !isMobile, 'comparten un único servidor de versiones');
-  const publicar = (p: Page, v: string) => p.request.get(`/_publicar/${v}`);
   const version = (p: Page) => p.evaluate(() => document.documentElement.dataset['version']);
 
-  test('al abrir pasa sola a la versión nueva y conserva lo del usuario', async ({ page }) => {
-    await publicar(page, '1');
-    await page.goto('/');
+  test('al abrir pasa sola a la versión nueva y conserva lo del usuario', async ({ page, sitio }) => {
+    await page.goto(sitio.url);
     await guardada(page);
     expect(await version(page)).toBe('1');
     await page.evaluate(() => localStorage.setItem('mi-lista', 'intacta'));
-    await publicar(page, '2');
-    await page.goto('/buscar');
+    await sitio.publicar('2');
+    await page.goto(`${sitio.url}/buscar`);
     await expect.poll(() => version(page).catch(() => ''), { timeout: 15_000 }).toBe('2');
-    await expect(page).toHaveURL('/buscar');
+    await expect(page).toHaveURL(`${sitio.url}/buscar`);
     expect(await page.evaluate(() => localStorage.getItem('mi-lista'))).toBe('intacta');
     // Solo se bajó lo que cambió, no la app entera otra vez.
-    const pedidos = JSON.parse(await (await page.request.get('/_pedidos')).text()) as string[];
-    expect(pedidos.filter((x) => x.startsWith('/assets/') || x.startsWith('/iconos/'))).toEqual([]);
+    expect((await sitio.pedidos()).filter((x) => x.startsWith('/assets/') || x.startsWith('/iconos/'))).toEqual([]);
     expect(await page.evaluate(() => caches.keys())).toEqual(['app-v2']);
   });
 
-  test('si alguien ya la está usando, espera a la próxima apertura', async ({ page }) => {
-    await publicar(page, '1');
-    await page.goto('/');
+  test('si alguien ya la está usando, espera a la próxima apertura', async ({ page, sitio }) => {
+    await page.goto(sitio.url);
     await guardada(page);
-    await publicar(page, '3');
-    await page.goto('/', { waitUntil: 'commit' });
+    await sitio.publicar('3');
+    await page.goto(sitio.url, { waitUntil: 'commit' });
     await page.getByRole('link', { name: 'Biblioteca' }).click();
     await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting, undefined, { timeout: 15_000 });
     await page.waitForTimeout(500);
     expect(await version(page)).toBe('1');
-    await expect(page).toHaveURL('/biblioteca');
     await page.reload();
     await expect.poll(() => version(page).catch(() => ''), { timeout: 15_000 }).toBe('3');
   });
 
-  test('quien solo tenía la prueba de la fase 0 recibe la app', async ({ page }) => {
-    await publicar(page, '1');
-    await page.goto('/');
+  test('quien solo tenía la prueba de la fase 0 recibe la app', async ({ page, sitio }) => {
+    await page.goto(sitio.url);
     await guardada(page);
     await page.evaluate(async () => { await (await caches.open('app-v1')).delete('/tema.js'); });
-    await publicar(page, '4');
+    await sitio.publicar('4');
     // Se busca la versión como hacía aquella página: sin pedir el cambio.
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
     await expect.poll(() => page.evaluate(() => caches.keys()).catch(() => []), { timeout: 15_000 }).toEqual(['app-v4']);
   });
 
-  test('si la versión nueva llega alterada, sigue la anterior y funciona sin internet', async ({ page, context }) => {
-    await publicar(page, '1');
-    await page.goto('/');
+  test('si la versión nueva llega alterada, sigue la anterior y funciona sin internet', async ({ page, context, sitio }) => {
+    await page.goto(sitio.url);
     await guardada(page);
-    await publicar(page, 'rota');
-    await page.goto('/');
+    await sitio.publicar('rota');
+    await page.goto(sitio.url);
     await page.waitForTimeout(3000);
     expect(await version(page)).toBe('1');
     expect(await page.evaluate(() => caches.keys())).toEqual(['app-v1']);

@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { RUTAS } from './src/app/rutas.ts';
 
 const RAIZ = import.meta.dirname;
-const SALIDA = join(RAIZ, 'dist');
+const SALIDA = join(RAIZ, process.env['SALIDA'] ?? 'dist');
 /** Tope del código inicial de la app, comprimido. */
 const TOPE_INICIAL = 90 * 1024;
 /** El cortafuegos del dominio responde 403 a estas rutas: mejor enterarse aquí que en producción. */
@@ -52,8 +52,14 @@ function paraSinInternet(): Plugin {
   };
 }
 
+/** Las claves públicas y el origen del catálogo. Las de prueba solo entran si se piden, y nunca en producción. */
+const claves = process.env['CLAVES_PUBLICAS'] ?? readFileSync(join(RAIZ, 'claves-publicas.txt'), 'utf8').trim();
+const origen = process.env['ORIGEN_CATALOGO'] ?? '';
+if (process.env['WORKERS_CI'] && process.env['CLAVES_PUBLICAS']) throw new Error('En producción solo valen las claves de claves-publicas.txt');
+
 export default defineConfig({
   root: 'web',
+  define: { __CLAVES__: claves || '[]', __ORIGEN__: JSON.stringify(origen) },
   build: {
     outDir: SALIDA, emptyOutDir: true, target: 'es2022', modulePreload: { polyfill: false }, assetsInlineLimit: 0,
     rolldownOptions: { input: { app: join(RAIZ, 'web/index.html'), prueba: join(RAIZ, 'web/prueba/index.html') } },

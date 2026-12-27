@@ -39,3 +39,4 @@ Thumbs.db
 
 # Excepción: pistas sintéticas propias de la fase 0
 !web/public/tonos/*.mp3
+dist-pruebas/

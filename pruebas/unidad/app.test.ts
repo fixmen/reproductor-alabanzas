@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUSENCIA, conviene, MARGEN_APERTURA, tamanoLegible } from '../../src/app/estado/decidir.ts';
+import { AUSENCIA, conviene, cuantas, MARGEN_APERTURA, tamanoLegible, tiempo } from '../../src/app/estado/decidir.ts';
 import { buscarRuta, normalizar, RUTAS } from '../../src/app/rutas.ts';
 
 describe('rutas', () => {
@@ -30,5 +30,12 @@ describe('cuándo actualizar', () => {
 describe('tamaños', () => {
   it.each([[0, '0 MB'], [-1, '0 MB'], [NaN, '0 MB'], [299e6, '299 MB'], [2.14e9, '2.1 GB'], [10e9, '10 GB']])('%d se lee %s', (n, t) => {
     expect(tamanoLegible(n)).toBe(t);
+  });
+});
+
+describe('textos', () => {
+  it.each([[0, '0:00'], [9.9, '0:09'], [75, '1:15'], [3725, '1:02:05'], [-4, '0:00'], [NaN, '0:00']])('%d s se lee %s', (n, t) => expect(tiempo(n)).toBe(t));
+  it('cuenta con singular y plural', () => {
+    expect(['0', '1', '2'].map((n) => cuantas(Number(n), 'lista', 'listas'))).toEqual(['Ninguna', '1 lista', '2 listas']);
   });
 });

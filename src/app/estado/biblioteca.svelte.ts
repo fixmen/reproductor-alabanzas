@@ -1,0 +1,216 @@
+import * as v from 'valibot';
+import { abrirCatalogo, CatalogoRechazado, MAX_CATALOGO, type Catalogo } from '../../nucleo/catalogo.ts';
+import { archivoGuardado } from '../../nucleo/opfs.ts';
+import { CLAVES, ORIGEN } from '../config.ts';
+import { base, type Guardada, type Lista, type Pista } from '../datos/base.ts';
+import { taller } from '../datos/taller.ts';
+import type { Importado } from '../datos/taller.worker.ts';
+import { avisos } from './avisos.svelte.ts';
+
+const Respaldo = v.object({
+  app: v.literal('alabanzas'),
+  formato: v.literal(1),
+  favoritas: v.pipe(v.array(v.pipe(v.string(), v.maxLength(100))), v.maxLength(50_000)),
+  listas: v.pipe(v.array(v.object({
+    nombre: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+    pistas: v.pipe(v.array(v.pipe(v.string(), v.maxLength(100))), v.maxLength(50_000)),
+  })), v.maxLength(1000)),
+});
+
+const porTitulo = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+const canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('alabanzas-biblioteca') : undefined;
+
+class Biblioteca {
+  lista = $state(false);
+  error = $state('');
+  catalogo = $state.raw<Catalogo | undefined>();
+  guardadas = $state.raw<ReadonlyMap<string, Guardada>>(new Map());
+  favoritas = $state.raw<ReadonlySet<string>>(new Set());
+  listas = $state.raw<readonly Lista[]>([]);
+  escuchadas = $state.raw<ReadonlyMap<string, number>>(new Map());
+  importando = $state<{ hechas: number; total: number } | undefined>();
+
+  /** Todo lo que existe: el catálogo más lo guardado, aunque ya no esté en él. */
+  pistas = $derived.by((): ReadonlyMap<string, Pista> => {
+    const m = new Map<string, Pista>();
+    for (const a of this.catalogo?.alabanzas ?? []) {
+      const { derechos: _, album, letra, ...x } = a;
+      m.set(a.id, { ...x, origen: 'catalogo', ...(album ? { album } : {}), ...(letra ? { letra } : {}) });
+    }
+    for (const [id, g] of this.guardadas) if (!m.has(id)) m.set(id, g.pista);
+    return m;
+  });
+  todas = $derived([...this.pistas.values()].sort((a, b) => porTitulo.compare(a.titulo, b.titulo)));
+  propias = $derived(this.todas.filter((p) => p.origen === 'propia'));
+
+  async cargar(): Promise<void> {
+    try {
+      const db = await base();
+      const [cat, ids, gs, favs, listas, eIds, eTs] = await Promise.all([
+        db.get('varios', 'catalogo'), db.getAllKeys('guardadas'), db.getAll('guardadas'), db.getAllKeys('favoritas'),
+        db.getAll('listas'), db.getAllKeys('escuchadas'), db.getAll('escuchadas'),
+      ]);
+      this.catalogo = cat as Catalogo | undefined;
+      this.guardadas = new Map(ids.map((id, i) => [id, gs[i]!]));
+      this.favoritas = new Set(favs);
+      this.listas = listas.sort((a, b) => porTitulo.compare(a.nombre, b.nombre));
+      this.escuchadas = new Map(eIds.map((id, i) => [id, eTs[i]!]));
+      this.error = '';
+    } catch {
+      this.error = 'No se pudo leer lo guardado en este dispositivo. Cierra otras ventanas de la app y vuelve a abrirla.';
+    }
+    this.lista = true;
+  }
+
+  iniciar(): Promise<void> {
+    canal?.addEventListener('message', () => void this.cargar());
+    addEventListener('online', () => void this.sincronizar());
+    return this.cargar().then(() => { void this.sincronizar(); });
+  }
+  #cambio(): void { canal?.postMessage('cambio'); }
+
+  /** Trae el catálogo si hay uno nuevo. Si algo no cuadra, se queda con el que tenía. */
+  async sincronizar(): Promise<void> {
+    if (CLAVES.length === 0 || !navigator.onLine) return;
+    try {
+      const r = await fetch(`${ORIGEN}/catalogo/actual.txt`, { cache: 'no-cache', credentials: 'omit' });
+      if (!r.ok || Number(r.headers.get('Content-Length') ?? 0) > MAX_CATALOGO) return;
+      const actual = this.catalogo?.version ?? 0;
+      const c = await abrirCatalogo(await r.text(), CLAVES, actual);
+      if (c.version === actual) return;
+      await (await base()).put('varios', c, 'catalogo');
+      this.catalogo = c;
+      this.#cambio();
+    } catch (e) {
+      if (e instanceof CatalogoRechazado) console.warn(`Catálogo rechazado (${e.motivo}): ${e.message}`);
+    }
+  }
+
+  async guardar(g: Guardada): Promise<void> {
+    const previa = this.guardadas.get(g.pista.id);
+    await (await base()).put('guardadas', g, g.pista.id);
+    this.guardadas = new Map(this.guardadas).set(g.pista.id, g);
+    if (previa && previa.medio.sha256 !== g.medio.sha256) await this.#soltar(previa.medio.sha256);
+    this.#cambio();
+  }
+
+  /** Borra el archivo solo si ninguna otra pista lo usa. */
+  async #soltar(sha256: string): Promise<void> {
+    for (const g of this.guardadas.values()) if (g.medio.sha256 === sha256) return;
+    await taller.pedir({ tipo: 'borrar', sha256 });
+  }
+
+  async borrarGuardada(id: string): Promise<void> {
+    const g = this.guardadas.get(id);
+    if (!g) return;
+    await (await base()).delete('guardadas', id);
+    const m = new Map(this.guardadas);
+    m.delete(id);
+    this.guardadas = m;
+    await this.#soltar(g.medio.sha256);
+    this.#cambio();
+  }
+
+  /** Deja de darse por descargada, pero conserva los trozos buenos para repararla. */
+  async marcarDanada(id: string): Promise<void> {
+    await (await base()).delete('guardadas', id);
+    const m = new Map(this.guardadas);
+    m.delete(id);
+    this.guardadas = m;
+    this.#cambio();
+  }
+
+  async importar(archivos: readonly File[]): Promise<string[]> {
+    const nuevas: string[] = [];
+    const errores: string[] = [];
+    await navigator.storage.persist?.().catch(() => false);
+    this.importando = { hechas: 0, total: archivos.length };
+    for (const [i, archivo] of archivos.entries()) {
+      try {
+        const { ficha, medio } = await taller.pedir<Importado>({ tipo: 'importar', archivo });
+        const id = `propia-${ficha.sha256.slice(0, 24)}`;
+        const titulo = tituloDe(archivo.name);
+        await this.guardar({
+          pista: { id, origen: 'propia', titulo, interprete: 'Mi música', temas: [], duracion: medio.duracion, ficha },
+          medio, verificada: Date.now(), agregada: Date.now() + i,
+        });
+        nuevas.push(id);
+      } catch (e) {
+        errores.push(`«${archivo.name}» ${e instanceof Error ? e.message : 'no se pudo añadir'}`);
+      }
+      this.importando = { hechas: i + 1, total: archivos.length };
+    }
+    this.importando = undefined;
+    const bien = nuevas.length === 1 ? 'Se añadió 1 archivo' : `Se añadieron ${nuevas.length} archivos`;
+    avisos.decir(errores.length === 0 ? `${bien} a Mi música.` : `${nuevas.length > 0 ? `${bien}. ` : ''}${errores.slice(0, 2).join('. ')}${errores.length > 2 ? ` y ${errores.length - 2} más` : ''}.`);
+    return nuevas;
+  }
+
+  async alternarFavorita(id: string): Promise<void> {
+    const s = new Set(this.favoritas);
+    const db = await base();
+    if (s.delete(id)) await db.delete('favoritas', id);
+    else { s.add(id); await db.put('favoritas', Date.now(), id); }
+    this.favoritas = s;
+    this.#cambio();
+  }
+
+  async anotarEscuchada(id: string): Promise<void> {
+    const t = Date.now();
+    this.escuchadas = new Map(this.escuchadas).set(id, t);
+    await (await base()).put('escuchadas', t, id);
+  }
+
+  async guardarLista(l: Lista): Promise<void> {
+    await (await base()).put('listas', l, l.id);
+    this.listas = [...this.listas.filter((x) => x.id !== l.id), l].sort((a, b) => porTitulo.compare(a.nombre, b.nombre));
+    this.#cambio();
+  }
+  async crearLista(nombre: string, pistas: readonly string[] = []): Promise<Lista> {
+    const l: Lista = { id: crypto.randomUUID(), nombre: nombre.trim().slice(0, 80), pistas: [...pistas], creada: Date.now() };
+    await this.guardarLista(l);
+    return l;
+  }
+  async borrarLista(id: string): Promise<void> {
+    await (await base()).delete('listas', id);
+    this.listas = this.listas.filter((x) => x.id !== id);
+    this.#cambio();
+  }
+
+  respaldo(): string {
+    return JSON.stringify({
+      app: 'alabanzas', formato: 1, fecha: new Date().toISOString(),
+      favoritas: [...this.favoritas], listas: this.listas.map(({ nombre, pistas }) => ({ nombre, pistas })),
+    }, null, 1);
+  }
+  /** Suma lo del respaldo a lo que ya hay: nunca borra. */
+  async restaurar(texto: string): Promise<{ favoritas: number; listas: number }> {
+    let datos: unknown;
+    try { datos = JSON.parse(texto); } catch { throw new Error('El archivo no es un respaldo de esta app'); }
+    const r = v.safeParse(Respaldo, datos);
+    if (!r.success) throw new Error('El archivo no es un respaldo de esta app');
+    const db = await base();
+    const nuevas = r.output.favoritas.filter((id) => !this.favoritas.has(id));
+    const tx = db.transaction('favoritas', 'readwrite');
+    await Promise.all([...nuevas.map((id) => tx.store.put(Date.now(), id)), tx.done]);
+    this.favoritas = new Set([...this.favoritas, ...nuevas]);
+    let listas = 0;
+    for (const l of r.output.listas) {
+      const igual = this.listas.some((x) => x.nombre === l.nombre && x.pistas.join() === l.pistas.join());
+      if (!igual) { await this.crearLista(l.nombre, l.pistas); listas++; }
+    }
+    this.#cambio();
+    return { favoritas: nuevas.length, listas };
+  }
+
+  /** Los archivos de audio listos para sonar sin esperas. */
+  archivo(sha256: string): Promise<File> { return archivoGuardado(sha256); }
+}
+
+/** «01 - Santo Santo.mp3» → «Santo Santo». */
+export function tituloDe(nombre: string): string {
+  const t = nombre.replace(/\.mp3$/i, '').replace(/_/g, ' ').replace(/^\s*\d{1,3}\s*(?:[.)-]\s*|\s+)(?=\p{L})/u, '').trim();
+  return (t || 'Sin título').slice(0, 150);
+}
+
+export const biblioteca = new Biblioteca();

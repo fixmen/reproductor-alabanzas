@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analizarMp3 } from '../../src/nucleo/mp3.ts';
+import { ajustarVolumen, analizarMp3 } from '../../src/nucleo/mp3.ts';
 
 const DIR = 'web/public/tonos';
 const tonos = readdirSync(DIR).map((f) => new Uint8Array(readFileSync(`${DIR}/${f}`)));
@@ -73,5 +73,65 @@ describe('lectura de MP3', () => {
       const i = analizarMp3(new Uint8Array(b));
       if (i) expect(i.fin).toBeLessThanOrEqual(b.length);
     }), { numRuns: 2000 });
+  });
+});
+
+describe('volumen sin recomprimir', () => {
+  it('subir y bajar lo mismo devuelve el archivo idéntico', () => {
+    for (const t of tonos.slice(0, 3)) {
+      const i = analizarMp3(t)!;
+      const original = t.slice(i.inicio, i.fin);
+      for (const pasos of [-4, 3]) {
+        const otro = ajustarVolumen(t, i, pasos);
+        expect(otro).toHaveLength(original.length);
+        expect(otro).not.toEqual(original);
+        const j = analizarMp3(otro)!;
+        expect(j).toMatchObject({ inicio: 0, fin: otro.length, duracion: i.duracion });
+        expect(ajustarVolumen(otro, j, -pasos)).toEqual(original);
+      }
+      expect(ajustarVolumen(t, i, 0)).toEqual(original);
+    }
+  });
+  it.each([
+    ['MPEG 1 estéreo', [0xfb, 0x90, 0x00], 417, 4, 20], ['MPEG 1 mono', [0xfb, 0x90, 0xc0], 417, 2, 18],
+    ['MPEG 2 estéreo', [0xf3, 0x80, 0x00], 208, 2, 10], ['MPEG 2 mono', [0xf3, 0x80, 0xc0], 208, 1, 9],
+  ] as const)('%s: toca solo el campo de ganancia y respeta el silencio', (_n, cab, largo, campos, antes) => {
+    const b = cuadros([...cab] as [number, number, number], largo, 3);
+    const paso = antes >= 18 ? 59 : 63;
+    const poner = (v: number): void => { for (let c = 0; c < 3; c++) for (let g = 0; g < campos; g++) for (let k = 0; k < 8; k++) {
+      const bit = (c * largo + 4) * 8 + antes + g * paso + 21 + k;
+      b[bit >> 3] = (b[bit >> 3]! & ~(128 >> (bit & 7))) | ((v >> (7 - k)) & 1 ? 128 >> (bit & 7) : 0);
+    } };
+    const info = { inicio: 0, fin: b.length };
+    expect(ajustarVolumen(b, info, 5)).toEqual(b); // ganancia 0: silencio
+    poner(100);
+    const mas = ajustarVolumen(b, info, 5);
+    poner(105);
+    expect(mas).toEqual(b);
+    poner(254);
+    const tope = ajustarVolumen(b, info, 9);
+    poner(255);
+    expect(tope).toEqual(b);
+  });
+  it('recalcula la suma de control donde la hay', () => {
+    const b = cuadros([0xfa, 0x90, 0x00], 417, 2);
+    const uno = ajustarVolumen(b, { inicio: 0, fin: b.length }, 0);
+    expect(uno.slice(4, 6)).not.toEqual(b.slice(4, 6));
+    expect(ajustarVolumen(uno, { inicio: 0, fin: uno.length }, 0)).toEqual(uno);
+  });
+});
+
+describe('marcas para saltar', () => {
+  it('cada marca cae en el principio de un cuadro y a su tiempo exacto', () => {
+    for (const t of tonos.slice(0, 2)) {
+      const i = analizarMp3(t)!;
+      expect(i.marcas[0]).toBe(i.inicio);
+      expect(i.paso).toBeCloseTo(0.5224, 3);
+      i.marcas.forEach((m, k) => {
+        const resto = analizarMp3(new Uint8Array(t.slice(m)))!;
+        expect(resto.inicio).toBe(0);
+        expect(resto.duracion).toBeCloseTo(i.duracion - k * i.paso, 6);
+      });
+    }
   });
 });

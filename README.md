@@ -2,7 +2,7 @@
 
 Aplicación web gratuita para escuchar alabanzas cristianas, con descargas y uso completo sin internet. Se diseña primero para el celular y también para escritorio.
 
-**Estado:** fase 1. La app ya se instala, abre sin internet y se actualiza sola; todavía no tiene alabanzas. La prueba de audio de la fase 0 está en `/prueba/`.
+**Estado:** el reproductor funciona con los MP3 que cada uno añade; el catálogo público aún no se ha publicado. La prueba de audio de la fase 0 está en `/prueba/`.
 
 ## Principios
 
@@ -33,6 +33,7 @@ npm run e2e         # la app completa en el navegador
 | `src/app` | La app: pantallas, navegación, tema y actualización |
 | `src/sw.plantilla.js` | Guarda la app en el dispositivo, con el hash de cada archivo |
 | `web` | Páginas de entrada, iconos, cabeceras y archivos públicos |
+| `herramientas/publicar.ts` | Prepara y firma el catálogo. No sube nada |
 | `fase0` | App de prueba. Usa tonos sintéticos creados con `herramientas/generar-tonos.ts` |
 | `pruebas` | Pruebas unitarias y de navegador |
 

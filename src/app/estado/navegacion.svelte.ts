@@ -3,12 +3,15 @@ import { buscarRuta, normalizar } from '../rutas.ts';
 
 class Navegacion {
   camino = $state(normalizar(location.pathname));
+  /** Vista dentro de una pantalla: /biblioteca?ver=favoritas */
+  ver = $state(new URLSearchParams(location.search).get('ver') ?? '');
   ruta = $derived(buscarRuta(this.camino));
 
   iniciar(): void {
     history.scrollRestoration = 'manual';
     addEventListener('popstate', (e) => {
       this.camino = normalizar(location.pathname);
+      this.ver = new URLSearchParams(location.search).get('ver') ?? '';
       const y = (e.state as { y?: number } | null)?.y ?? 0;
       void tick().then(() => scrollTo(0, y));
     });
@@ -18,16 +21,17 @@ class Navegacion {
       const a = (e.target as Element).closest?.('a');
       if (!a || a.target || a.origin !== location.origin || !buscarRuta(a.pathname)) return;
       e.preventDefault();
-      this.ir(a.pathname);
+      this.ir(a.pathname, new URLSearchParams(a.search).get('ver') ?? '');
     });
   }
 
-  ir(destino: string): void {
+  ir(destino: string, ver = ''): void {
     const camino = normalizar(destino);
-    if (camino === this.camino) { scrollTo({ top: 0 }); return; }
+    if (camino === this.camino && ver === this.ver) { scrollTo({ top: 0 }); return; }
     history.replaceState({ y: scrollY }, '');
-    history.pushState({ y: 0 }, '', camino);
+    history.pushState({ y: 0 }, '', ver ? `${camino}?ver=${encodeURIComponent(ver)}` : camino);
     this.camino = camino;
+    this.ver = ver;
     void tick().then(() => {
       scrollTo(0, 0);
       // Quien usa lector de pantalla oye el título de la pantalla nueva.

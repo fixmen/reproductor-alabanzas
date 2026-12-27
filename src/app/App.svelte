@@ -1,5 +1,14 @@
 <script lang="ts">
+  import Atajos from './componentes/Atajos.svelte';
+  import Barra from './componentes/Barra.svelte';
+  import ElegirLista from './componentes/ElegirLista.svelte';
   import Icono from './componentes/Icono.svelte';
+  import MenuPista from './componentes/MenuPista.svelte';
+  import Reproductor from './componentes/Reproductor.svelte';
+  import { avisos } from './estado/avisos.svelte.ts';
+  import { biblioteca } from './estado/biblioteca.svelte.ts';
+  import { menu } from './estado/menu.svelte.ts';
+  import { reproductor } from './estado/reproductor.svelte.ts';
   import { copia } from './estado/copia.svelte.ts';
   import { dispositivo } from './estado/dispositivo.svelte.ts';
   import { navegacion } from './estado/navegacion.svelte.ts';
@@ -12,14 +21,30 @@
 
   const PAGINAS = { inicio: Inicio, buscar: Buscar, biblioteca: Biblioteca, descargas: Descargas, ajustes: Ajustes };
   const Pagina = $derived(navegacion.ruta ? PAGINAS[navegacion.ruta.icono] : undefined);
+  let abierto = $state(false);
+  let arrastrando = $state(false);
+  const traeArchivos = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files');
+
+  function soltar(e: DragEvent): void {
+    if (!traeArchivos(e)) return;
+    e.preventDefault();
+    arrastrando = false;
+    const f = [...(e.dataTransfer?.files ?? [])];
+    if (f.length > 0) void biblioteca.importar(f);
+  }
   $effect(() => {
     const n = navegacion.ruta?.nombre ?? 'Página no encontrada';
     document.title = n === 'Inicio' ? 'Alabanzas' : `${n} | Alabanzas`;
   });
 </script>
 
+<svelte:window
+  ondragover={(e) => { if (traeArchivos(e)) { e.preventDefault(); arrastrando = true; } }}
+  ondragleave={(e) => { if (!e.relatedTarget) arrastrando = false; }}
+  ondrop={soltar}
+/>
 <a class="saltar" href="#contenido">Ir al contenido</a>
-<div class="marco">
+<div class={['marco', { suena: !!reproductor.pista }]}>
   <nav aria-label="Principal">
     <a class="marca" href="/" tabindex="-1" aria-hidden="true">Alabanzas</a>
     <ul>
@@ -30,6 +55,7 @@
   </nav>
   <main id="contenido" tabindex="-1">
     {#if !dispositivo.enLinea}<p class="aviso" role="status">Sin internet. Lo que ya tienes guardado funciona igual.</p>{/if}
+    {#if biblioteca.error}<p class="aviso" role="alert">{biblioteca.error}</p>{/if}
     {#if Pagina}
       <Pagina />
     {:else}
@@ -38,6 +64,13 @@
     {/if}
   </main>
 </div>
+<Barra alAbrir={() => { abierto = true; }} />
+{#if abierto}<Reproductor alCerrar={() => { abierto = false; }} />{/if}
+{#if menu.pista}<MenuPista pista={menu.pista} />{/if}
+{#if menu.paraLista}<ElegirLista ids={menu.paraLista} />{/if}
+<Atajos />
+<p class={['mensaje', { visible: avisos.texto !== '' }]} role="status">{avisos.texto}</p>
+{#if arrastrando}<div class="soltar">Suelta aquí tus MP3 para añadirlos a Mi música</div>{/if}
 {#if copia.actualizando}
   <div class="actualizando" role="status"><span>Actualizando…</span><i></i></div>
 {/if}
@@ -64,9 +97,16 @@
   .actualizando i { width: 14rem; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--voz-1) 40%, var(--voz-4) 0) 0 0 / 200% 100%; animation: pasar 1.1s linear infinite; }
   @keyframes pasar { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
+  .mensaje { position: fixed; z-index: 8; left: 50%; bottom: calc(9rem + env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); margin: 0; padding: 0.75rem 1.125rem; border-radius: 0.5rem; background: var(--tinta); color: var(--fondo); font-weight: 500; visibility: hidden; }
+  .mensaje.visible { visibility: visible; }
+  .soltar { position: fixed; inset: 1rem; z-index: 7; display: grid; place-content: center; border: 4px dashed var(--voz-1); border-radius: 1rem; background: rgb(22 28 12 / 0.85); color: #f4f6f1; font-size: 1.75rem; font-weight: 800; text-align: center; pointer-events: none; }
+  .suena main { padding-bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
+
   @media (min-width: 600px) {
+    .mensaje { bottom: 7rem; }
     .marco { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); }
     main { padding-bottom: var(--aire); }
+    .suena main { padding-bottom: 8rem; }
     nav { position: sticky; top: 0; height: 100dvh; padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); }
     ul { flex-direction: column; padding-top: 0.75rem; }
     li a[aria-current] { box-shadow: inset 4px 0 var(--voz-1); }
