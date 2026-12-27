@@ -35,3 +35,20 @@ jobs:
           name: informe-playwright
           path: playwright-report/
           retention-days: 7
+
+  publicar:
+    # Cloudflare publica la rama «produccion», y solo este paso la mueve: si algo falla, no se publica nada.
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Llevar a producción el cambio ya probado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: repos/${{ github.repository }}/git/refs
+        run: |
+          gh api -X PATCH "$REF/heads/produccion" -f sha="$GITHUB_SHA" -F force=false \
+            || gh api -X POST "$REF" -f ref=refs/heads/produccion -f sha="$GITHUB_SHA"

@@ -38,4 +38,8 @@ npm run e2e         # la app completa en el navegador
 
 ## Publicación en Cloudflare
 
-Workers, con el repositorio conectado. Orden de construcción: `npm run verificar`. Orden de publicación: `npx wrangler deploy`. Si falla una prueba, no se publica.
+1. Cada cambio en `main` pasa por todas las pruebas en GitHub, incluidas las de navegador.
+2. Solo si todas pasan, GitHub mueve la rama `produccion` a ese cambio.
+3. Cloudflare publica `produccion`. Construcción: `npm run verificar`. Publicación: `npx wrangler deploy`.
+
+No se sube nada directamente a `produccion`.

@@ -72,7 +72,7 @@
   p { margin: 0.25rem 0 0.75rem; color: var(--suave); }
   .resultado { color: var(--tinta); margin: 0.75rem 0 0; min-height: 1.5em; }
   fieldset { border: 0; margin: 0; padding: 0; }
-  .temas { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .temas { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
   label {
     display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0 1.125rem; cursor: pointer;
     border: 2px solid var(--borde-fuerte); border-radius: 0.5rem; font-weight: 500;
