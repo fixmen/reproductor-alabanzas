@@ -91,6 +91,24 @@ test('si no logra guardar la copia sin internet, lo dice y vuelve a intentarlo',
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
+test('la página prohíbe que Cloudflare le añada scripts', async ({ request }) => {
+  for (const ruta of ['/', '/sw.js', '/version.txt']) {
+    const r = await request.get(ruta);
+    expect(r.status()).toBe(200);
+    expect(r.headers()['cache-control'], ruta).toContain('no-transform');
+  }
+  const tono = JSON.parse(readFileSync('fase0/src/tonos.json', 'utf8')) as Array<{ ficha: { sha256: string } }>;
+  const r = await request.get(`/tonos/${tono[0]!.ficha.sha256}.mp3`);
+  expect(r.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+});
+
+test('un error del servidor no se confunde con estar sin internet', async ({ page, context }) => {
+  await context.route('**/version.txt', (r) => r.fulfill({ status: 503, body: 'x' }));
+  await page.goto('/');
+  await expect(paso(page, 6)).toContainText('ya está guardada');
+  await expect(estado(page, 6)).toHaveText('Pendiente');
+});
+
 test('un archivo de la app alterado en el camino no se guarda como copia', async ({ page, context }) => {
   await context.route('**/iconos/icono-180.png', async (r) => {
     const x = await r.fetch();

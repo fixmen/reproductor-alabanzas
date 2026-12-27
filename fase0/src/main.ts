@@ -360,7 +360,8 @@ function anotarApertura(a: typeof ultimaApertura): void {
 
 async function hayRed(): Promise<boolean> {
   if (!navigator.onLine) return false;
-  return esperar(fetch('/version.json', { cache: 'no-store' }).then((r) => r.ok, () => false), 4000, false);
+  // Cualquier respuesta, aunque sea un error del servidor, demuestra que hay conexión.
+  return esperar(fetch('/version.txt', { cache: 'no-store' }).then(() => true, () => false), 4000, false);
 }
 
 async function revisarEquipo(): Promise<void> {

@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npx wrangler dev --port 8787 --show-interactive-dev-session=false',
-    url: 'http://localhost:8787/version.json',
+    url: 'http://localhost:8787/version.txt',
     reuseExistingServer: false,
     env: { WRANGLER_SEND_METRICS: 'false' },
   },
