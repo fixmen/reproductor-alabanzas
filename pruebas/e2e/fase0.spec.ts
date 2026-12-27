@@ -77,6 +77,30 @@ test('sin red a media descarga conserva lo hecho y continúa', async ({ page, co
   expect(new Set(pedidos).size).toBe(7);
 });
 
+test('si no logra guardar la copia sin internet, lo dice y vuelve a intentarlo', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const registrar = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    let n = 0;
+    navigator.serviceWorker.register = (...a) => (n++ < 2 ? Promise.reject(new TypeError('404')) : registrar(...a));
+  });
+  await page.goto('/');
+  await expect(paso(page, 6)).toContainText('aún no se ha podido guardar');
+  await expect(paso(page, 6)).toContainText('ya está guardada', { timeout: 20_000 });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('un archivo de la app alterado en el camino no se guarda como copia', async ({ page, context }) => {
+  await context.route('**/iconos/icono-180.png', async (r) => {
+    const x = await r.fetch();
+    await r.fulfill({ response: x, body: Buffer.concat([await x.body(), Buffer.from([0])]) });
+  });
+  await page.goto('/');
+  await expect(paso(page, 6)).toContainText('aún no se ha podido guardar', { timeout: 10_000 });
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false);
+});
+
 test('abre y suena sin internet tras cerrar la pestaña', async ({ page, context }) => {
   await simular(page);
   await abrir(page);

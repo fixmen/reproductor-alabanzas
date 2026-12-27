@@ -2,5 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "reproductor-alabanzas",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist", "not_found_handling": "404-page" }
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  // Una sola dirección: las descargas de cada persona quedan ligadas a ella.
+  "routes": [{ "pattern": "alabanzas.iglesiadecristomamon.org", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
 }

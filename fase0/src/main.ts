@@ -320,7 +320,11 @@ function pintar(): void {
     pBloqueo.poner(bloqueo(ev, metodo, Date.now()));
     pMandos.poner(mandos(ev));
     pReabrir.poner(reabrir(ev));
-    pSinRed.poner(sinInternet(ev));
+    const red = sinInternet(ev);
+    pSinRed.poner(red.estado !== 'pendiente' ? red : {
+      estado: 'pendiente',
+      detalle: { guardando: 'Guardando la app en este dispositivo…', guardada: 'La app ya está guardada: puedes hacer esta prueba.', 'falló': 'La app aún no se ha podido guardar. Mantenla abierta con internet.' }[copia],
+    });
     informe.value = textoInforme();
     bDescargar.disabled = bDano.disabled = entrada.disabled = ocupado;
     bDano.hidden = pistas.length === 0 || fuente === 'propia';
@@ -378,23 +382,51 @@ async function revisarEquipo(): Promise<void> {
   pintar();
 }
 
+/** Esperas entre intentos de guardar la app, en milisegundos. */
+const ESPERAS_COPIA = [2000, 10_000, 30_000, 60_000];
+let copia: 'guardando' | 'guardada' | 'falló' = 'guardando';
+
+/** Guarda la app para usarla sin internet. Si falla, insiste; y si no lo logra, se ve en pantalla. */
+async function guardarCopia(): Promise<void> {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+      const nuevo = r.installing ?? r.waiting ?? r.active;
+      if (!nuevo) throw new Error('No se pudo iniciar');
+      // «ready» no sirve aquí: si la instalación falla, se queda esperando para siempre.
+      await new Promise<void>((ok, mal) => {
+        const mirar = (): void => {
+          if (nuevo.state === 'activated') ok();
+          else if (nuevo.state === 'redundant') mal(new Error('La copia llegó incompleta o alterada'));
+        };
+        nuevo.addEventListener('statechange', mirar);
+        mirar();
+      });
+      copia = 'guardada';
+      informeEquipo['Copia sin internet'] = 'guardada';
+      for (const c of await caches.keys()) if (c.startsWith('app-')) versionApp = c.slice(4);
+      pintar();
+      return;
+    } catch (e) {
+      // Si ya hay una versión guardada funcionando, un fallo al actualizar no la quita.
+      copia = navigator.serviceWorker.controller ? 'guardada' : 'falló';
+      informeEquipo['Copia sin internet'] = `${copia} (intento ${i + 1}: ${e instanceof Error ? e.message : e})`;
+      pintar();
+      const espera = ESPERAS_COPIA[i];
+      if (espera === undefined) return;
+      await new Promise((ok) => setTimeout(ok, espera));
+    }
+  }
+}
+addEventListener('online', () => { if (copia === 'falló') void guardarCopia(); });
+
 async function arrancar(): Promise<void> {
   const desdeCopia = !!navigator.serviceWorker?.controller;
   // Se anota antes de nada: lo que suene después pertenece a esta apertura.
   anotarApertura({ conRed: await hayRed(), desdeCopia });
   await cargarPistas();
   void revisarEquipo();
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    try {
-      await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
-      await navigator.serviceWorker.ready;
-      informeEquipo['Copia sin internet'] = 'guardada';
-      for (const c of await caches.keys()) if (c.startsWith('app-')) versionApp = c.slice(4);
-    } catch (e) {
-      informeEquipo['Copia sin internet'] = `falló: ${e instanceof Error ? e.message : e}`;
-    }
-    pintar();
-  }
+  if ('serviceWorker' in navigator && import.meta.env.PROD) void guardarCopia();
 }
 void arrancar();
 
