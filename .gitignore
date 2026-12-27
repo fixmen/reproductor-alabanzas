@@ -1,0 +1,38 @@
+# Audios: viven en Cloudflare R2, nunca en este repositorio
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.flac
+*.ogg
+*.opus
+
+# Claves y configuración local
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p8
+*.p12
+*.jwk
+
+# Generados
+node_modules/
+dist/
+.wrangler/
+coverage/
+reports/
+playwright-report/
+test-results/
+.stryker-tmp/
+.lighthouseci/
+*.log
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
