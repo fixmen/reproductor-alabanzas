@@ -2,7 +2,7 @@
 
 Aplicación web gratuita para escuchar alabanzas cristianas, con descargas y uso completo sin internet. Se diseña primero para el celular y también para escritorio.
 
-**Estado:** en preparación. Todavía no hay una versión para usar.
+**Estado:** fase 0. Hay una app de prueba que comprueba, en teléfonos reales, si el audio sigue sonando con la pantalla bloqueada. Aún no es el reproductor.
 
 ## Principios
 
@@ -14,3 +14,25 @@ Aplicación web gratuita para escuchar alabanzas cristianas, con descargas y uso
 ## Qué no va en este repositorio
 
 Es público, así que aquí no se guardan audios, claves ni datos personales. Los audios se alojan aparte y las claves van en los secretos de GitHub y Cloudflare.
+
+## Trabajar con el código
+
+Hace falta Node 22.
+
+```sh
+npm ci
+npm run dev         # desarrollo
+npm run verificar   # tipos, pruebas unitarias y construcción
+npx playwright install chromium
+npm run e2e         # la app completa en el navegador
+```
+
+| Carpeta | Contenido |
+| --- | --- |
+| `src/nucleo` | Hash, descarga reanudable, firma y lectura de MP3. Se reutiliza en las fases siguientes |
+| `fase0` | App de prueba. Usa tonos sintéticos creados con `herramientas/generar-tonos.ts` |
+| `pruebas` | Pruebas unitarias y de navegador |
+
+## Publicación en Cloudflare
+
+Workers, con el repositorio conectado. Orden de construcción: `npm run verificar`. Orden de publicación: `npx wrangler deploy`. Si falla una prueba, no se publica.
