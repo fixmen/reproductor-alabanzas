@@ -113,6 +113,28 @@ describe('servidores que se portan mal', () => {
     expect(await descargar('u', ficha, almacen, progreso, { pedir: async () => new Response('x', { status: 206 }), esperar: sinEspera })).toEqual({ estado: 'sin_red' });
     expect(await descargar('u', ficha, almacen, progreso, { pedir: async () => new Response(null, { status: 200 }), esperar: sinEspera })).toEqual({ estado: 'sin_red' });
   });
+  it.each(['x bytes 10-94/95', 'bytes 10-94/95 y algo más', 'bytes -10/95', ''])('no acepta un rango mal escrito: «%s»', async (rango) => {
+    const { datos, ficha, almacen, progreso } = await caso();
+    await progreso.anotar(ficha.sha256, 0);
+    const pedir = async (): Promise<Response> => new Response(datos.slice(10), { status: 206, headers: { 'Content-Range': rango } });
+    expect(await descargar('u', ficha, almacen, progreso, { pedir, esperar: sinEspera })).toEqual({ estado: 'sin_red' });
+    expect(almacen.escrituras).toEqual([]);
+  });
+  it('si quedaron anotados trozos que la ficha ya no tiene, no cuentan como avance', async () => {
+    const { datos, ficha, almacen, progreso } = await caso();
+    for (const i of [10, 11, 40]) await progreso.anotar(ficha.sha256, i);
+    const avances: number[] = [];
+    expect(await descargar('u', ficha, almacen, progreso, { pedir: servidor(datos).pedir, alAvanzar: (n) => avances.push(n) })).toEqual({ estado: 'lista' });
+    expect(avances).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+  it('pausar durante la espera de un reintento responde al momento', async () => {
+    const { datos, ficha, almacen, progreso } = await caso();
+    const c = new AbortController();
+    setTimeout(() => c.abort(), 20);
+    const antes = performance.now();
+    expect(await descargar('u', ficha, almacen, progreso, { pedir: servidor(datos, [{ caida: true }]).pedir, senal: c.signal })).toEqual({ estado: 'pausada' });
+    expect(performance.now() - antes).toBeLessThan(ESPERAS[0] / 2);
+  });
   it('una página de error entregada como si fuera audio nunca queda lista', async () => {
     const { ficha, almacen, progreso } = await caso();
     const r = await descargar('u', ficha, almacen, progreso, { pedir: async () => new Response('<html>'.repeat(50)), esperar: sinEspera });

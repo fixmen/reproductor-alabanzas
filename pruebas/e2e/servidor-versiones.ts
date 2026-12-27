@@ -28,7 +28,7 @@ const tonos = JSON.parse(readFileSync(join(RAIZ, 'fase0/src/tonos.json'), 'utf8'
 const NOMBRES = ['Santo, Señor', 'Cantaré a Jehová', 'Oíd la voz', 'Ñandú del valle', 'Gloria eterna', 'Roca firme', 'Paz perfecta', 'Día de gozo', 'Luz del alba', 'Amén, amén'];
 const alabanza = (i: number): Alabanza => ({
   id: `prueba-${i}`, titulo: NOMBRES[i]!, interprete: 'Coro de Prueba', temas: [i % 2 ? 'gozo' : 'adoración'], duracion: 24, ficha: tonos[i]!.ficha,
-  ...(i === 0 ? { letra: 'Primera línea inventada\nSegunda línea para probar' } : {}),
+  ...(i === 0 ? { autores: 'Letra: Persona de Prueba (1800–1850)', letra: 'Primera línea inventada\nSegunda línea para probar' } : {}),
   derechos: { tipo: 'propia', titular: 'Pruebas', fuente: 'https://example.org/' },
 });
 const catalogo = (version: number, cuantas: number): Catalogo => ({ formato: 1, version, fecha: '2026-12-27T00:00:00.000Z', alabanzas: Array.from({ length: cuantas }, (_, i) => alabanza(i)) });

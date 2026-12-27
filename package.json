@@ -13,7 +13,8 @@
     "construir": "vite build",
     "verificar": "npm run tipos && npm run estilo && npm run unidad && npm run construir",
     "e2e": "playwright test",
-    "estilo": "oxlint --deny-warnings src web fase0/src herramientas pruebas"
+    "estilo": "oxlint --deny-warnings src web fase0/src herramientas pruebas",
+    "almacen": "vitest run --config vitest.almacen.config.ts"
   },
   "dependencies": {
     "idb": "8.0.4",
@@ -31,6 +32,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "fast-check": "5.0.1",
     "oxlint": "1.99.0",
+    "rolldown": "1.6.0",
     "svelte-check": "4.8.2",
     "typescript": "7.1.2",
     "vite": "8.4.6",

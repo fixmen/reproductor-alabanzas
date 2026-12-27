@@ -51,10 +51,21 @@
       {/if}
     {/if}
   </ul>
+  {#if pista.derechos}
+    <dl>
+      <dt>Canta</dt><dd>{pista.interprete}</dd>
+      {#if pista.autores}<dt>Letra y música</dt><dd>{pista.autores}</dd>{/if}
+      <dt>Permiso</dt><dd>{pista.derechos.titular}. <a href={pista.derechos.fuente} target="_blank" rel="noopener noreferrer">Ver la fuente</a></dd>
+    </dl>
+  {/if}
 </Cuadro>
 
 <style>
   ul { list-style: none; margin: 0; padding: 0; }
+  dl { margin: 1rem 0 0; padding: 1rem 0.5rem 0; border-top: 1px solid var(--linea); font-size: 0.9375rem; color: var(--suave); overflow-wrap: anywhere; }
+  dt { font-weight: 700; }
+  dd { margin: 0 0 0.5rem; }
+  dl a { display: inline-block; padding: 0.75rem 0; margin: -0.75rem 0; }
   button { width: 100%; justify-content: flex-start; gap: 0.875rem; border: 0; border-radius: 0.5rem; padding: 0.5rem; color: var(--tinta); font-weight: 500; text-align: left; }
   button.peligro { color: var(--peligro); font-weight: 700; }
   @media (hover: hover) { button:hover { background: var(--resalte); } }

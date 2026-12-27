@@ -1,0 +1,12 @@
+{
+  "name": "alabanzas-audio",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./publico", "not_found_handling": "none" },
+  // Misma dirección que la app: solo atiende estas dos rutas; el resto lo sigue sirviendo la app.
+  "routes": [
+    { "pattern": "alabanzas.iglesiadecristomamon.org/a/*", "zone_name": "iglesiadecristomamon.org" },
+    { "pattern": "alabanzas.iglesiadecristomamon.org/catalogo/*", "zone_name": "iglesiadecristomamon.org" }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}

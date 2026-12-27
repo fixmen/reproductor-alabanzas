@@ -31,6 +31,7 @@ describe('hash', () => {
       null, 7, 'x', {}, { ...f, sha256: 1 }, { ...f, sha256: '../../etc' }, { ...f, sha256: f.sha256.toUpperCase() },
       { ...f, tamano: 0 }, { ...f, tamano: -5 }, { ...f, tamano: 31 }, { ...f, tamano: 1e300 }, { ...f, tamanoTrozo: 0 },
       { ...f, tamanoTrozo: 1.5 }, { ...f, trozos: 'abc' }, { ...f, trozos: f.trozos.slice(1) }, { ...f, trozos: [...f.trozos.slice(1), 'zz'] }, { ...f, trozos: [1, 2, 3] },
+      { ...f, tamano: 0, trozos: [] }, { ...f, tamanoTrozo: Infinity, trozos: [] }, { ...f, sha256: [f.sha256] }, { ...f, trozos: [f.trozos[0], [f.trozos[1]], f.trozos[2]] },
     ];
     for (const m of malas) expect(fichaValida(m), JSON.stringify(m)).toBe(false);
   });

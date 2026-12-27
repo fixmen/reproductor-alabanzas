@@ -12,6 +12,8 @@ const Alabanza = v.strictObject({
   id: v.pipe(v.string(), v.regex(/^[a-z0-9-]{3,80}$/)),
   titulo: texto(150),
   interprete: texto(150),
+  /** Quién escribió la letra y la música, tal como se muestra. */
+  autores: v.optional(texto(400)),
   album: v.optional(texto(150)),
   temas: v.pipe(v.array(texto(40)), v.maxLength(10)),
   letra: v.optional(texto(20_000)),

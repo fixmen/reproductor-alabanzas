@@ -9,6 +9,9 @@ export interface Pista {
   readonly titulo: string;
   readonly interprete: string;
   readonly album?: string;
+  readonly autores?: string;
+  /** De quién es el permiso y dónde se puede comprobar. */
+  readonly derechos?: { readonly titular: string; readonly fuente: string };
   readonly temas: readonly string[];
   readonly letra?: string;
   readonly duracion: number;

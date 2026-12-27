@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Sin red: esta página no puede enviar nada a ningún sitio. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Crear las claves de firma</title>
+<style>
+  body { font: 1.05rem/1.5 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
+  textarea { width: 100%; box-sizing: border-box; font: 0.9rem/1.4 ui-monospace, monospace; }
+  button { font: inherit; padding: 0.6rem 1rem; min-height: 48px; }
+  section { margin: 2rem 0; }
+</style>
+</head>
+<body>
+<h1>Crear las claves de firma</h1>
+<p>Se crean en este navegador y no salen de aquí. Al cerrar la página desaparecen, así que guárdalas antes.</p>
+<button id="crear" type="button">Crear las dos claves</button>
+<main id="claves" hidden>
+  <section>
+    <h2><label for="actual">1. Clave privada actual</label></h2>
+    <p>Pégala en el secreto <code>CLAVE_FIRMA</code> del repositorio privado de himnos. No la pegues en ningún chat.</p>
+    <textarea id="actual" rows="4" readonly spellcheck="false"></textarea>
+    <button type="button" data-copia="actual">Copiar clave actual</button>
+  </section>
+  <section>
+    <h2><label for="reserva">2. Clave privada de reserva</label></h2>
+    <p>Guárdala en tu gestor de contraseñas. Solo se usa si la actual se pierde o alguien la roba.</p>
+    <textarea id="reserva" rows="4" readonly spellcheck="false"></textarea>
+    <button type="button" data-copia="reserva">Copiar clave de reserva</button>
+  </section>
+  <section>
+    <h2><label for="publicas">3. Claves públicas</label></h2>
+    <p>Estas no son secretas: van en <code>claves-publicas.txt</code>, en los dos repositorios.</p>
+    <textarea id="publicas" rows="4" readonly spellcheck="false"></textarea>
+    <button type="button" data-copia="publicas">Copiar claves públicas</button>
+  </section>
+</main>
+<p id="aviso" role="status"></p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const EC = { name: 'ECDSA', namedCurve: 'P-256' };
+  const crear = async () => {
+    const par = await crypto.subtle.generateKey(EC, true, ['sign', 'verify']);
+    const { kty, crv, x, y, d } = await crypto.subtle.exportKey('jwk', par.privateKey);
+    return { privada: JSON.stringify({ kty, crv, x, y, d }), publica: { kty, crv, x, y } };
+  };
+  $('crear').onclick = async () => {
+    const [a, r] = await Promise.all([crear(), crear()]);
+    $('actual').value = a.privada;
+    $('reserva').value = r.privada;
+    $('publicas').value = JSON.stringify([a.publica, r.publica]);
+    $('claves').hidden = false;
+    // Un segundo toque borraría unas claves que quizá ya se guardaron.
+    $('crear').disabled = true;
+    $('aviso').textContent = 'Claves creadas.';
+  };
+  for (const b of document.querySelectorAll('[data-copia]')) b.onclick = async () => {
+    const campo = $(b.dataset.copia);
+    try { await navigator.clipboard.writeText(campo.value); $('aviso').textContent = 'Copiada.'; }
+    catch { campo.select(); $('aviso').textContent = 'Selecciona y copia a mano.'; }
+  };
+  onbeforeunload = (e) => { if (!$('claves').hidden) e.preventDefault(); };
+</script>
+</body>
+</html>

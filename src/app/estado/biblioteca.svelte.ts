@@ -34,8 +34,8 @@ class Biblioteca {
   pistas = $derived.by((): ReadonlyMap<string, Pista> => {
     const m = new Map<string, Pista>();
     for (const a of this.catalogo?.alabanzas ?? []) {
-      const { derechos: _, album, letra, ...x } = a;
-      m.set(a.id, { ...x, origen: 'catalogo', ...(album ? { album } : {}), ...(letra ? { letra } : {}) });
+      const { derechos: { titular, fuente }, album, autores, letra, ...x } = a;
+      m.set(a.id, { ...x, origen: 'catalogo', derechos: { titular, fuente }, ...(autores ? { autores } : {}), ...(album ? { album } : {}), ...(letra ? { letra } : {}) });
     }
     for (const [id, g] of this.guardadas) if (!m.has(id)) m.set(id, g.pista);
     return m;

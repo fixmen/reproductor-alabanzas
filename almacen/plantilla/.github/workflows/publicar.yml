@@ -1,0 +1,39 @@
+name: Publicar himnos
+on:
+  push:
+    branches: [main]
+    paths: ['himnos/**', 'lista.json', 'claves-publicas.txt', 'publicar.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      # Sin instalar librerías: publicar.mjs va completo, y nada ajeno corre cerca de la clave.
+      - name: Preparar y firmar
+        env:
+          CLAVE_FIRMA: ${{ secrets.CLAVE_FIRMA }}
+        run: CLAVES_PUBLICAS="$(cat claves-publicas.txt)" node publicar.mjs lista.json himnos salida "$(date +%s)"
+      # Cloudflare publica esta rama. Solo lleva lo que se puede servir.
+      - name: Dejarlo en la rama «publicado»
+        run: |
+          cp wrangler.jsonc salida/
+          cp _headers salida/publico/
+          git fetch origin publicado --depth=1 || true
+          git checkout --orphan nuevo
+          git rm -rq --cached .
+          git --work-tree=salida add -A
+          git -c user.name=publicador -c user.email=publicador@users.noreply.github.com commit -qm "Catálogo de $(date -u +%F)"
+          git push -f origin nuevo:publicado

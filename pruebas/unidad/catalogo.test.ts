@@ -39,8 +39,8 @@ describe('abrir el catálogo', () => {
     await expect(abrirCatalogo(await sellado(base), claves, 8)).rejects.toEqual(motivo('viejo'));
   });
   it('rechaza páginas de error, vacíos y tamaños absurdos', async () => {
-    for (const x of ['', '\n', 'hola', '<!doctype html>\n<title>404</title>', '***\n{}', `a\n${'x'.repeat(MAX_CATALOGO)}`]) {
-      await expect(abrirCatalogo(x, claves, 0)).rejects.toThrow();
+    for (const x of ['', '\n', '\n{}', 'hola', '<!doctype html>\n<title>404</title>', '***\n{}', `YQ==\n${'x'.repeat(MAX_CATALOGO)}`]) {
+      await expect(abrirCatalogo(x, claves, 0), x.slice(0, 20)).rejects.toEqual(motivo('forma'));
     }
   });
 });
@@ -58,6 +58,8 @@ describe('validar', () => {
     }
     expect(() => validar({ ...base, alabanzas: [base.alabanzas[0], base.alabanzas[0]] })).toThrow(/repetidos/);
     expect(() => validar(null)).toThrow(/catálogo/);
+    expect(() => validar(con({ autores: '' }))).toThrow(/autores/);
+    expect(validar(con({ autores: 'Letra: X' })).alabanzas[0]!.autores).toBe('Letra: X');
     expect(() => validar({ ...base, version: 0 })).toThrow(/version/);
   });
 });

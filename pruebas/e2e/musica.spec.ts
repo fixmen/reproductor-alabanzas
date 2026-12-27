@@ -178,6 +178,18 @@ test.describe('descargas', () => {
   });
 });
 
+test('cada himno dice quién canta, quién lo escribió y de dónde viene el permiso', async ({ page, sitio }) => {
+  await preparar(page);
+  await conCatalogo(page, sitio);
+  await page.getByRole('button', { name: 'Opciones de Santo, Señor' }).click();
+  const cuadro = page.getByRole('dialog', { name: 'Santo, Señor' });
+  await expect(cuadro.getByText('Letra: Persona de Prueba (1800–1850)')).toBeVisible();
+  await expect(cuadro.getByText('Coro de Prueba')).toBeVisible();
+  const enlace = cuadro.getByRole('link', { name: 'Ver la fuente' });
+  await expect(enlace).toHaveAttribute('href', 'https://example.org/');
+  await expect(enlace).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
 test.describe('reproductor', () => {
   test('toca la cola entera con la pantalla apagada y UNA sola carga de audio', async ({ page, sitio }) => {
     await preparar(page, 12);

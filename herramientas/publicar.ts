@@ -1,15 +1,15 @@
 /**
- * Prepara el catálogo para subirlo. No sube nada: deja los archivos listos en una carpeta.
+ * Prepara el catálogo para subirlo. No sube nada: deja en una carpeta lo que Cloudflare debe servir.
  *
  *   node herramientas/publicar.ts <lista.json> <carpeta de MP3> <carpeta de salida> <versión>
  *
  * La clave privada llega en CLAVE_FIRMA (JWK) y nunca se escribe en disco ni en pantalla.
- * Por cada himno: exige permiso, quita etiquetas, empareja el volumen sin recomprimir,
+ * Por cada himno: exige permiso y que alguien lo haya escuchado, quita etiquetas, empareja el volumen sin recomprimir,
  * calcula los hashes y relee lo escrito para comprobarlo.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { abrirCatalogo, cuerpoAFirmar, sellar, validar, type Alabanza } from '../src/nucleo/catalogo.ts';
 import { firmar } from '../src/nucleo/firma.ts';
@@ -19,10 +19,12 @@ import { ajustarVolumen, analizarMp3, DB_POR_PASO } from '../src/nucleo/mp3.ts';
 export const TROZO = 1024 * 1024;
 export const VOLUMEN = -16; // LUFS
 const PICO_MAXIMO = -0.5; // dBTP: por encima se oiría distorsión
-/** Freno antes de los 10 GB gratuitos de R2. */
-const TOPE_TOTAL = 9e9;
+/** Límites del plan gratuito de Cloudflare para archivos estáticos, con margen. */
+const TOPE_ARCHIVO = 24 * 1024 * 1024;
+const TOPE_ARCHIVOS = 19_000;
 
-export type Entrada = Omit<Alabanza, 'ficha' | 'duracion'> & { archivo: string };
+/** `escuchado`: quién oyó el audio completo y qué día. No sale en el catálogo. */
+export type Entrada = Omit<Alabanza, 'ficha' | 'duracion'> & { archivo: string; escuchado: string };
 
 /** Pasos de 1.5 dB para acercarse al volumen común sin que el pico distorsione. */
 export function pasosDeVolumen(lufs: number, pico: number): number {
@@ -38,6 +40,8 @@ export function medir(archivo: string): { lufs: number; pico: number } {
 }
 
 export async function preparar(e: Entrada, origen: string, salida: string): Promise<Alabanza> {
+  if (!e.escuchado) throw new Error(`${e.titulo}: falta anotar quién lo escuchó completo`);
+  if (basename(e.archivo) !== e.archivo) throw new Error(`${e.archivo}: el archivo debe estar en la carpeta de himnos`);
   const ruta = join(origen, e.archivo);
   const datos: Bytes = new Uint8Array(readFileSync(ruta));
   const info = analizarMp3(datos);
@@ -48,11 +52,12 @@ export async function preparar(e: Entrada, origen: string, salida: string): Prom
   if (final.inicio !== 0 || final.fin !== limpio.length || Math.abs(final.duracion - info.duracion) > 1e-6) {
     throw new Error(`${e.archivo}: el audio cambió al limpiarlo`);
   }
+  if (limpio.length > TOPE_ARCHIVO) throw new Error(`${e.archivo}: pesa más de lo que admite el plan gratuito`);
   const ficha = await crearFicha(limpio, TROZO);
   const destino = join(salida, 'a', `${ficha.sha256}.mp3`);
   writeFileSync(destino, limpio);
   if ((await sha256(new Uint8Array(readFileSync(destino)))) !== ficha.sha256) throw new Error(`${e.archivo}: el disco no guardó bien`);
-  const { archivo: _, ...resto } = e;
+  const { archivo: _, escuchado: __, ...resto } = e;
   return { ...resto, duracion: Math.round(final.duracion * 100) / 100, ficha };
 }
 
@@ -62,20 +67,26 @@ async function principal([lista, origen, salida, version]: string[]): Promise<vo
   }
   const jwk = JSON.parse(process.env['CLAVE_FIRMA']) as JsonWebKey;
   const privada = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  mkdirSync(join(salida, 'a'), { recursive: true });
+  const publica = { kty: jwk.kty!, crv: jwk.crv!, x: jwk.x!, y: jwk.y! };
+  // Firmar con una clave que la app no conoce dejaría a todos sin catálogo nuevo.
+  const aceptadas = JSON.parse(process.env['CLAVES_PUBLICAS'] || '[]') as JsonWebKey[];
+  if (!aceptadas.some((c) => c.x === publica.x && c.y === publica.y)) throw new Error('La app no conoce esta clave de firma');
+  const publico = join(salida, 'publico');
+  if (existsSync(salida)) throw new Error(`${salida} ya existe: se necesita una carpeta nueva`);
+  for (const d of ['a', 'catalogo']) mkdirSync(join(publico, d), { recursive: true });
   const alabanzas: Alabanza[] = [];
   for (const e of JSON.parse(readFileSync(lista, 'utf8')) as Entrada[]) {
-    const a = await preparar(e, origen, salida);
+    const a = await preparar(e, origen, publico);
     alabanzas.push(a);
     console.log(`${a.titulo}: ${(a.ficha.tamano / 1e6).toFixed(1)} MB`);
   }
   const total = alabanzas.reduce((s, a) => s + a.ficha.tamano, 0);
-  if (total > TOPE_TOTAL) throw new Error(`Son ${total} bytes: se pasaría del espacio gratuito`);
+  if (alabanzas.length > TOPE_ARCHIVOS) throw new Error('Son más archivos de los que admite el plan gratuito');
   const catalogo = validar({ formato: 1, version: Number(version), fecha: new Date().toISOString(), alabanzas });
   const sobre = sellar(catalogo, await firmar(cuerpoAFirmar(catalogo), privada));
   // Última barrera: abrirlo igual que lo hará la app.
-  await abrirCatalogo(sobre, [{ kty: jwk.kty!, crv: jwk.crv!, x: jwk.x!, y: jwk.y! }], 0);
-  writeFileSync(join(salida, 'catalogo.txt'), sobre);
+  await abrirCatalogo(sobre, [publica], 0);
+  writeFileSync(join(publico, 'catalogo', 'actual.txt'), sobre);
   console.log(`Catálogo ${version}: ${alabanzas.length} alabanzas, ${(total / 1e6).toFixed(1)} MB`);
 }
 
