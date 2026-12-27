@@ -1,0 +1,32 @@
+:root {
+  /* Oliva en cinco pasos, sobre un blanco frío. Sin naranja ni marrón. */
+  --fondo: #f4f6f1; --superficie: #ffffff; --tinta: #1d2414; --suave: #535c48; --linea: #d3d9c8; --borde-fuerte: #7d876d;
+  --hondo: #2a3418; --sobre-hondo: #f4f6f1; --sobre-hondo-suave: #c3ccb2;
+  --accion: #4b5a2a; --sobre-accion: #ffffff; --aviso: #e2eab8;
+  --voz-1: #c6d67a; --voz-2: #a3b45c; --voz-3: #84954a; --voz-4: #6a7a3a;
+  --aire: clamp(1.125rem, 4vw, 2.5rem);
+  color-scheme: light;
+}
+:root[data-tema='oscuro'] {
+  --fondo: #1f2712; --superficie: #2a3418; --tinta: #f0f4e4; --suave: #bcc6a8; --linea: #3d4a28; --borde-fuerte: #8c9a70;
+  --hondo: #161c0c; --accion: #c6d67a; --sobre-accion: #1d2414; --aviso: #46552a;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--fondo); }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 400 1.125rem/1.45 'Alegreya Sans', system-ui, sans-serif; overflow-wrap: break-word; font-variant-numeric: lining-nums; }
+h1, h2 { margin: 0; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: min(clamp(2rem, 6vw, 2.75rem), 12vw); font-weight: 800; letter-spacing: -0.01em; }
+h1:focus { outline: none; }
+h2 { font-weight: 700; }
+ol { padding-left: 1.25rem; margin: 0.5rem 0; }
+a { color: var(--accion); }
+button, .boton {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.375rem 1.25rem;
+  font: inherit; font-weight: 700; color: var(--accion); background: none; border: 2px solid var(--accion); border-radius: 0.5rem;
+  text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+button.principal { background: var(--accion); color: var(--sobre-accion); }
+button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid var(--voz-2); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

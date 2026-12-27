@@ -38,4 +38,4 @@ Thumbs.db
 .idea/
 
 # Excepción: pistas sintéticas propias de la fase 0
-!fase0/public/tonos/*.mp3
+!web/public/tonos/*.mp3

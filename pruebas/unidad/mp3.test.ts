@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { analizarMp3 } from '../../src/nucleo/mp3.ts';
 
-const DIR = 'fase0/public/tonos';
+const DIR = 'web/public/tonos';
 const tonos = readdirSync(DIR).map((f) => new Uint8Array(readFileSync(`${DIR}/${f}`)));
 
 /** Construye cuadros MP3 vacíos con la cabecera indicada. */

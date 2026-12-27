@@ -397,7 +397,7 @@ async function guardarCopia(): Promise<void> {
       // «ready» no sirve aquí: si la instalación falla, se queda esperando para siempre.
       await new Promise<void>((ok, mal) => {
         const mirar = (): void => {
-          if (nuevo.state === 'activated') ok();
+          if (nuevo.state === 'activated' || nuevo.state === 'installed') ok();
           else if (nuevo.state === 'redundant') mal(new Error('La copia llegó incompleta o alterada'));
         };
         nuevo.addEventListener('statechange', mirar);

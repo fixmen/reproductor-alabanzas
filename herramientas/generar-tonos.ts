@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { crearFicha } from '../src/nucleo/hash.ts';
 import { analizarMp3 } from '../src/nucleo/mp3.ts';
 
-const DIR = 'fase0/public/tonos';
+const DIR = 'web/public/tonos';
 const FRECUENCIA = 44100;
 const SEGUNDOS = 24;
 const TROZO = 65536;

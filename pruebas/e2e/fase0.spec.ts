@@ -1,23 +1,12 @@
-import { expect, test as basico, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-
-/** Vigila en TODAS las pruebas: ni errores, ni CSP rota, ni dominios ajenos. */
-const test = basico.extend<{ vigilar: void }>({
-  vigilar: [async ({ page }, use) => {
-    const malos: string[] = [];
-    page.on('pageerror', (e) => malos.push(`error: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_|Failed to load resource/.test(m.text())) malos.push(m.text()); });
-    page.context().on('request', (r) => { if (!/^(blob:|data:|http:\/\/localhost:8787\/)/.test(r.url())) malos.push(`dominio ajeno: ${r.url()}`); });
-    await use();
-    expect(malos).toEqual([]);
-  }, { auto: true }],
-});
+import { expect, test } from './vigilante.ts';
 
 const paso = (p: Page, n: number) => p.locator('section.paso').nth(n - 1);
 const estado = (p: Page, n: number) => paso(p, n).locator('.estado');
 
 async function abrir(p: Page): Promise<void> {
-  await p.goto('/');
+  await p.goto('/prueba/');
   await p.waitForFunction(async () => { await navigator.serviceWorker.ready; return true; });
 }
 async function descargar(p: Page): Promise<void> {
@@ -34,6 +23,8 @@ async function simular(p: Page, velocidad = 8): Promise<void> {
     (window as unknown as { pantalla: (x: boolean) => void }).pantalla = (encendida) => { oculta = !encendida; document.dispatchEvent(new Event('visibilitychange')); };
   }, velocidad);
 }
+/** Todo lo anotado, en orden, como texto JSON. */
+const anotado = (p: Page) => p.evaluate(() => `[${Object.keys(localStorage).filter((k) => k.startsWith('fase0:')).sort().map((k) => localStorage.getItem(k)).join()}]`);
 const pantalla = (p: Page, encendida: boolean) =>
   p.evaluate((x) => (window as unknown as { pantalla: (x: boolean) => void }).pantalla(x), encendida);
 
@@ -83,7 +74,7 @@ test('si no logra guardar la copia sin internet, lo dice y vuelve a intentarlo',
     let n = 0;
     navigator.serviceWorker.register = (...a) => (n++ < 2 ? Promise.reject(new TypeError('404')) : registrar(...a));
   });
-  await page.goto('/');
+  await page.goto('/prueba/');
   await expect(paso(page, 6)).toContainText('aún no se ha podido guardar');
   await expect(paso(page, 6)).toContainText('ya está guardada', { timeout: 20_000 });
   await context.setOffline(true);
@@ -92,7 +83,7 @@ test('si no logra guardar la copia sin internet, lo dice y vuelve a intentarlo',
 });
 
 test('la página prohíbe que Cloudflare le añada scripts', async ({ request }) => {
-  for (const ruta of ['/', '/sw.js', '/version.txt']) {
+  for (const ruta of ['/prueba/', '/sw.js', '/version.txt']) {
     const r = await request.get(ruta);
     expect(r.status()).toBe(200);
     expect(r.headers()['cache-control'], ruta).toContain('no-transform');
@@ -104,7 +95,7 @@ test('la página prohíbe que Cloudflare le añada scripts', async ({ request })
 
 test('un error del servidor no se confunde con estar sin internet', async ({ page, context }) => {
   await context.route('**/version.txt', (r) => r.fulfill({ status: 503, body: 'x' }));
-  await page.goto('/');
+  await page.goto('/prueba/');
   await expect(paso(page, 6)).toContainText('ya está guardada');
   await expect(estado(page, 6)).toHaveText('Pendiente');
 });
@@ -114,7 +105,7 @@ test('un archivo de la app alterado en el camino no se guarda como copia', async
     const x = await r.fetch();
     await r.fulfill({ response: x, body: Buffer.concat([await x.body(), Buffer.from([0])]) });
   });
-  await page.goto('/');
+  await page.goto('/prueba/');
   await expect(paso(page, 6)).toContainText('aún no se ha podido guardar', { timeout: 10_000 });
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false);
 });
@@ -127,7 +118,7 @@ test('abre y suena sin internet tras cerrar la pestaña', async ({ page, context
   await context.setOffline(true);
   const otra = await context.newPage();
   await simular(otra);
-  await otra.goto('/');
+  await otra.goto('/prueba/');
   await expect(estado(otra, 2)).toHaveText('✓ Superada');
   await otra.getByRole('button', { name: 'Empezar' }).click();
   await expect(estado(otra, 6)).toHaveText('✓ Superada');
@@ -144,7 +135,7 @@ for (const [i, nombre] of ['Cambio normal', 'Cambio anticipado', 'Audio continuo
     await expect(page.locator('.barra')).toContainText('1/10');
     await page.waitForTimeout(600);
     await pantalla(page, false);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('fase0-registro')!.includes('"completa"')), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => anotado(page).then((x) => x.includes('"completa"')), { timeout: 60_000 }).toBe(true);
     await pantalla(page, true);
     await expect(estado(page, 3)).toHaveText('✓ Superada');
     await expect(paso(page, 3)).toContainText('10 pistas seguidas');
@@ -157,7 +148,7 @@ test('con la pantalla encendida no regala el aprobado', async ({ page }) => {
   await abrir(page);
   await descargar(page);
   await page.getByRole('button', { name: 'Empezar' }).click();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('fase0-registro')!.includes('"completa"')), { timeout: 60_000 }).toBe(true);
+  await expect.poll(() => anotado(page).then((x) => x.includes('"completa"')), { timeout: 60_000 }).toBe(true);
   await expect(estado(page, 3)).toHaveText('… Incompleta');
 });
 
@@ -178,7 +169,7 @@ test('pausar, seguir y detener', async ({ page }) => {
 test('usa MP3 propios, rechaza lo que no es audio y no interpreta HTML en el nombre', async ({ page }) => {
   await abrir(page);
   const tonos = JSON.parse(readFileSync('fase0/src/tonos.json', 'utf8')) as Array<{ ficha: { sha256: string } }>;
-  const buffer = readFileSync(`fase0/public/tonos/${tonos[0]!.ficha.sha256}.mp3`);
+  const buffer = readFileSync(`web/public/tonos/${tonos[0]!.ficha.sha256}.mp3`);
   await page.locator('input[type=file]').setInputFiles([
     { name: '<img src=x onerror=alert(1)>.mp3', mimeType: 'audio/mpeg', buffer },
     { name: 'falso.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('<!doctype html>no soy audio'.repeat(99)) },
@@ -216,7 +207,7 @@ test('si el sistema la para justo al cambiar de pista, la reanuda; si es a mitad
     };
   });
   await page.getByRole('button', { name: 'Empezar' }).click();
-  const registro = () => page.evaluate(() => localStorage.getItem('fase0-registro')!);
+  const registro = () => anotado(page);
   await expect.poll(registro).toContain('reintento 1');
   await expect.poll(registro).toContain('"suena"');
   await page.evaluate(() => (window as unknown as { audio: HTMLMediaElement }).audio.pause());
@@ -232,7 +223,7 @@ test('app y web abiertas a la vez: solo suena una y ninguna borra lo anotado por
   await descargar(page);
   const otra = await context.newPage();
   await simular(otra, 1);
-  await otra.goto('/');
+  await otra.goto('/prueba/');
   await expect(estado(otra, 2)).toHaveText('✓ Superada');
   await page.bringToFront();
   await page.getByRole('button', { name: 'Empezar' }).click();
@@ -242,8 +233,8 @@ test('app y web abiertas a la vez: solo suena una y ninguna borra lo anotado por
   await otra.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.locator('.barra')).toBeHidden();
   await expect(otra.locator('.barra')).toContainText('Tono 1');
-  await expect.poll(() => otra.evaluate(() => {
-    const ev = JSON.parse(localStorage.getItem('fase0-registro')!) as Array<{ tipo: string; metodo?: string }>;
+  await expect.poll(async () => {
+    const ev = JSON.parse(await anotado(otra)) as Array<{ tipo: string; metodo?: string }>;
     return `${ev.filter((e) => e.tipo === 'abrir').length} ${ev.filter((e) => e.tipo === 'inicio').map((e) => e.metodo).join()}`;
-  })).toBe('2 cambio,continuo');
+  }).toBe('2 cambio,continuo');
 });

@@ -1,0 +1,38 @@
+import { tick } from 'svelte';
+import { buscarRuta, normalizar } from '../rutas.ts';
+
+class Navegacion {
+  camino = $state(normalizar(location.pathname));
+  ruta = $derived(buscarRuta(this.camino));
+
+  iniciar(): void {
+    history.scrollRestoration = 'manual';
+    addEventListener('popstate', (e) => {
+      this.camino = normalizar(location.pathname);
+      const y = (e.state as { y?: number } | null)?.y ?? 0;
+      void tick().then(() => scrollTo(0, y));
+    });
+    // Un solo oyente para todos los enlaces internos; los demás siguen su curso normal.
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element).closest?.('a');
+      if (!a || a.target || a.origin !== location.origin || !buscarRuta(a.pathname)) return;
+      e.preventDefault();
+      this.ir(a.pathname);
+    });
+  }
+
+  ir(destino: string): void {
+    const camino = normalizar(destino);
+    if (camino === this.camino) { scrollTo({ top: 0 }); return; }
+    history.replaceState({ y: scrollY }, '');
+    history.pushState({ y: 0 }, '', camino);
+    this.camino = camino;
+    void tick().then(() => {
+      scrollTo(0, 0);
+      // Quien usa lector de pantalla oye el título de la pantalla nueva.
+      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+    });
+  }
+}
+export const navegacion = new Navegacion();
