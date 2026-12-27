@@ -14,7 +14,7 @@ export async function armar(destino: string): Promise<void> {
   mkdirSync(destino, { recursive: true });
   cpSync(join(RAIZ, 'almacen/plantilla'), destino, { recursive: true });
   copyFileSync(join(RAIZ, 'claves-publicas.txt'), join(destino, 'claves-publicas.txt'));
-  mkdirSync(join(destino, 'himnos'));
+  for (const d of ['himnos', 'letras']) mkdirSync(join(destino, d));
   await build({
     input: join(RAIZ, 'herramientas/publicar.ts'), platform: 'node',
     output: { file: join(destino, 'publicar.mjs'), format: 'esm', codeSplitting: false },

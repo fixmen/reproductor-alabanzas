@@ -13,7 +13,7 @@
   async function anadir(l: Lista): Promise<void> {
     const nuevas = ids.filter((id) => !l.pistas.includes(id));
     if (nuevas.length > 0) await biblioteca.guardarLista({ ...l, pistas: [...l.pistas, ...nuevas] });
-    avisos.decir(nuevas.length > 0 ? `Añadida a «${l.nombre}».` : `Ya estaba en «${l.nombre}».`);
+    avisos.decir(nuevas.length === 0 ? `Ya estaba en «${l.nombre}».` : nuevas.length === 1 ? `Añadida a «${l.nombre}».` : `${nuevas.length} añadidas a «${l.nombre}».`);
     cerrar();
   }
   async function crear(e: SubmitEvent): Promise<void> {

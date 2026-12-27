@@ -5,6 +5,7 @@
 
   const ATAJOS = [
     ['Espacio', 'Reproducir o pausar'], ['← →', 'Retroceder o adelantar 5 segundos'], ['Mayús + ← →', 'Pista anterior o siguiente'],
+    ['Ctrl + clic', 'Elegir varias, de una en una'], ['Mayús + clic', 'Elegir todas las que hay en medio'],
     ['/', 'Buscar'], ['?', 'Ver estos atajos'],
   ] as const;
   let abierto = $state(false);

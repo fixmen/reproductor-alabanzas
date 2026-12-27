@@ -190,6 +190,79 @@ test('cada himno dice quién canta, quién lo escribió y de dónde viene el per
   await expect(enlace).toHaveAttribute('rel', 'noopener noreferrer');
 });
 
+test('se explora por tema y por álbum, también sin internet', async ({ page, context, sitio }) => {
+  await conCatalogo(page, sitio);
+  await context.setOffline(true);
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await page.getByRole('link', { name: 'Gozo 4 pistas' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Gozo' })).toBeFocused();
+  await expect(page.getByRole('listitem')).toHaveCount(4 + 5); // cuatro pistas y los cinco enlaces de navegación
+  await page.goBack();
+  await page.getByRole('link', { name: /^Voces del Valle/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Voces del Valle' })).toBeVisible();
+  await expect(fila(page, 'Oíd la voz')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Temas' })).toBeVisible();
+});
+
+test('elegir varias: cola, lista, descarga y tramo con Mayús', async ({ page, sitio }, info) => {
+  await conCatalogo(page, sitio);
+  const lista = page.getByRole('list', { name: 'Todas las pistas' });
+  await page.getByRole('button', { name: 'Elegir varias' }).click();
+  const caja = (n: RegExp) => lista.getByRole('checkbox', { name: n });
+  await caja(/^Cantaré/).click();
+  await expect(caja(/^Cantaré/)).toBeChecked();
+  await caja(/^Gloria/).click({ modifiers: ['Shift'] });
+  const grupo = page.getByRole('group', { name: 'Con las elegidas' });
+  await expect(grupo.getByRole('status')).toHaveText('3 elegidas');
+  await caja(/^Día/).click();
+  await expect(grupo.getByRole('status')).toHaveText('2 elegidas');
+  await page.screenshot({ path: `test-results/${info.project.name}-elegir.png` });
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await grupo.getByRole('button', { name: 'Añadir a una lista' }).click();
+  await page.getByLabel('Nombre de la lista nueva').fill('Domingo');
+  await page.getByRole('button', { name: 'Crear lista' }).click();
+  await expect(grupo).toBeHidden();
+
+  await page.getByRole('button', { name: 'Elegir varias' }).click();
+  await grupo.getByRole('button', { name: 'Elegir todas' }).click();
+  await grupo.getByRole('button', { name: 'Descargar' }).click();
+  await expect(page.getByRole('img', { name: 'Descargada' })).toHaveCount(8, { timeout: 30_000 });
+
+  await page.getByRole('button', { name: 'Elegir varias' }).click();
+  await caja(/^Cantaré/).click();
+  await page.keyboard.press('Escape');
+  await expect(grupo).toBeHidden();
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await page.getByRole('link', { name: /^Domingo/ }).click();
+  const nombres = page.getByRole('list', { name: 'Domingo' }).locator('.titulo');
+  await expect(nombres).toHaveText(['Cantaré a Jehová', 'Gloria eterna']);
+});
+
+test('en la computadora se ordena por columnas y Ctrl + clic elige; en el celular, con un menú', async ({ page, sitio }, info) => {
+  await conCatalogo(page, sitio);
+  const titulos = page.getByRole('list', { name: 'Todas las pistas' }).locator('.titulo');
+  await expect(titulos.first()).toHaveText('Cantaré a Jehová');
+  if (info.project.name === 'movil') {
+    await expect(page.getByRole('group', { name: 'Ordenar por' })).toBeHidden();
+    await page.getByRole('combobox', { name: 'Ordenar por' }).selectOption('Duración');
+    await expect(titulos).toHaveCount(8);
+    return;
+  }
+  const columna = page.getByRole('group', { name: 'Ordenar por' }).getByRole('button', { name: /^Título/ });
+  await columna.click();
+  await expect(titulos.first()).toHaveText('Santo, Señor');
+  await expect(columna).toHaveAttribute('aria-pressed', 'true');
+  await titulos.nth(0).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByRole('group', { name: 'Con las elegidas' }).getByRole('status')).toHaveText('1 elegida');
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(page.getByRole('group', { name: 'Con las elegidas' }).getByRole('status')).toHaveText('8 elegidas');
+  await expect(barra(page)).toBeHidden(); // elegir no hace sonar nada
+});
+
 test.describe('reproductor', () => {
   test('toca la cola entera con la pantalla apagada y UNA sola carga de audio', async ({ page, sitio }) => {
     await preparar(page, 12);

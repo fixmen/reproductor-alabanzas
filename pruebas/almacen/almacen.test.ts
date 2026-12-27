@@ -47,6 +47,7 @@ beforeAll(async () => {
   writeFileSync(join(repo, 'himnos/1.mp3'), Buffer.concat(tonos.map(solo)));
   writeFileSync(join(repo, 'himnos/2.mp3'), tonos[7]!);
 
+  writeFileSync(join(repo, 'letras/himno-1.txt'), 'Primera línea\r\n\r\nCoro\r\nñandú\r\n\n');
   const r = publicar([ficha(1), ficha(2)], 'salida');
   expect(r.texto).toContain('2 alabanzas');
   expect(r.ok).toBe(true);
@@ -67,6 +68,7 @@ afterAll(() => {
 test('el catálogo servido abre con la clave pública y no lleva datos internos', () => {
   expect(catalogo.version).toBe(1000);
   expect(catalogo.alabanzas.map((a) => a.id)).toEqual(['himno-1', 'himno-2']);
+  expect(catalogo.alabanzas.map((a) => a.letra)).toEqual(['Primera línea\n\nCoro\nñandú', undefined]);
   expect(JSON.stringify(catalogo)).not.toMatch(/escuchado|\.mp3|2026-12-27, /);
 });
 

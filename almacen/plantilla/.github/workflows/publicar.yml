@@ -2,7 +2,7 @@ name: Publicar himnos
 on:
   push:
     branches: [main]
-    paths: ['himnos/**', 'lista.json', 'claves-publicas.txt', 'publicar.mjs']
+    paths: ['himnos/**', 'letras/**', 'lista.json', 'claves-publicas.txt', 'publicar.mjs']
   workflow_dispatch:
 
 permissions:

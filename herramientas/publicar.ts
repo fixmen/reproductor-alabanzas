@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { abrirCatalogo, cuerpoAFirmar, sellar, validar, type Alabanza } from '../src/nucleo/catalogo.ts';
 import { firmar } from '../src/nucleo/firma.ts';
@@ -30,6 +30,12 @@ export type Entrada = Omit<Alabanza, 'ficha' | 'duracion'> & { archivo: string; 
 export function pasosDeVolumen(lufs: number, pico: number): number {
   const deseados = Math.round((VOLUMEN - lufs) / DB_POR_PASO);
   return Math.min(deseados, Math.floor((PICO_MAXIMO - pico) / DB_POR_PASO));
+}
+
+/** La letra va aparte, en letras/<id>.txt, para poder corregirla sin tocar la lista. */
+export function conLetra(e: Entrada, carpeta: string): Entrada {
+  const ruta = join(carpeta, `${basename(e.id)}.txt`);
+  return existsSync(ruta) ? { ...e, letra: readFileSync(ruta, 'utf8').replace(/\r\n?/g, '\n').trim() } : e;
 }
 
 export function medir(archivo: string): { lufs: number; pico: number } {
@@ -76,7 +82,7 @@ async function principal([lista, origen, salida, version]: string[]): Promise<vo
   for (const d of ['a', 'catalogo']) mkdirSync(join(publico, d), { recursive: true });
   const alabanzas: Alabanza[] = [];
   for (const e of JSON.parse(readFileSync(lista, 'utf8')) as Entrada[]) {
-    const a = await preparar(e, origen, publico);
+    const a = await preparar(conLetra(e, join(dirname(lista), 'letras')), origen, publico);
     alabanzas.push(a);
     console.log(`${a.titulo}: ${(a.ficha.tamano / 1e6).toFixed(1)} MB`);
   }

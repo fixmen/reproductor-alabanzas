@@ -7,7 +7,10 @@
   import { biblioteca } from '../estado/biblioteca.svelte.ts';
   import { copia } from '../estado/copia.svelte.ts';
   import { dispositivo } from '../estado/dispositivo.svelte.ts';
+  import { orden } from '../estado/seleccion.svelte.ts';
   import { reproductor } from '../estado/reproductor.svelte.ts';
+
+  const pistas = $derived(orden.aplicar(biblioteca.todas));
 </script>
 
 <section class={['portada', { breve: biblioteca.todas.length > 0 }]}>
@@ -18,11 +21,11 @@
 
 {#if biblioteca.todas.length > 0}
   <div class="acciones">
-    <button type="button" class="principal" onclick={() => reproductor.tocar(biblioteca.todas.map((p) => p.id))}><Icono nombre="tocar" lleno />Tocar todas</button>
+    <button type="button" class="principal" onclick={() => reproductor.tocar(pistas.map((p) => p.id))}><Icono nombre="tocar" lleno />Tocar todas</button>
     <button type="button" onclick={() => reproductor.tocarMezcladas(biblioteca.todas.map((p) => p.id))}><Icono nombre="mezclar" />Mezclarlas</button>
   </div>
   <h2>Todas ({biblioteca.todas.length})</h2>
-  <ListaPistas pistas={biblioteca.todas} nombre="Todas las pistas" />
+  <ListaPistas {pistas} nombre="Todas las pistas" ordenable />
 {:else if biblioteca.lista}
   <div class="bloques">
     <section>
