@@ -1,4 +1,4 @@
-# Audios: viven solo en la rama privada «himnos», nunca junto al código
+# Audios: viven en el repositorio privado «himnos-alabanzas», nunca en este
 *.mp3
 *.m4a
 *.aac
