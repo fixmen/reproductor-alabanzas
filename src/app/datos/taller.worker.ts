@@ -93,8 +93,11 @@ addEventListener('message', (e: MessageEvent<{ id: number; orden: Orden }>) => {
   atender(id, orden).then(
     (valor) => postMessage({ id, valor } satisfies Respuesta),
     (x: unknown) => {
-      const lleno = x instanceof Error && x.name === 'QuotaExceededError';
-      postMessage({ id, error: lleno ? 'no queda espacio en el dispositivo' : x instanceof Error ? x.message : String(x) } satisfies Respuesta);
+      // Los errores del propio navegador vienen en inglés y no le dicen nada a nadie.
+      const error = !(x instanceof DOMException) ? (x instanceof Error ? x.message : String(x))
+        : x.name === 'QuotaExceededError' ? 'no queda espacio en el dispositivo'
+          : `no se pudo guardar. En modo privado el navegador no lo permite (${x.name})`;
+      postMessage({ id, error } satisfies Respuesta);
     },
   );
 });

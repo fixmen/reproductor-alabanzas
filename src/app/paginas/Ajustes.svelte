@@ -26,7 +26,7 @@
     try {
       if (f.size > 20e6) throw new Error('El archivo es demasiado grande');
       const r = await biblioteca.restaurar(await f.text());
-      avisos.decir(`Se añadieron ${r.favoritas} favoritas y ${r.listas} listas.`);
+      avisos.decir(`${r.favoritas} ${r.favoritas === 1 ? 'favorita' : 'favoritas'} y ${r.listas} ${r.listas === 1 ? 'lista' : 'listas'} añadidas.`);
     } catch (x) {
       avisos.decir(`${x instanceof Error ? x.message : 'No se pudo leer el archivo'}.`);
     }

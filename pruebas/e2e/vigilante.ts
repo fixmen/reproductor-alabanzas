@@ -1,4 +1,7 @@
 import { expect, test as basico } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** En TODAS las pruebas: ni errores, ni CSP rota, ni dominios ajenos. */
 export interface Sitio {
@@ -23,6 +26,16 @@ export const test = basico.extend<{ vigilar: void; sitio: Sitio }>({
       fallo: async (f) => { await pedir(`fallo/${f}`); },
       pedidos: async () => JSON.parse(await pedir('pedidos')) as string[],
     });
+  },
+  /** El motor del iPhone no guarda archivos en una ventana privada, que es lo que Playwright abre: se le da un perfil normal. */
+  context: async ({ context, browserName, playwright }, use, info) => {
+    if (browserName !== 'webkit') { await use(context); return; }
+    const perfil = mkdtempSync(join(tmpdir(), 'perfil-'));
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL } = info.project.use;
+    const c = await playwright.webkit.launchPersistentContext(perfil, Object.fromEntries(Object.entries({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL }).filter(([, v]) => v !== undefined)));
+    await use(c);
+    await c.close();
+    rmSync(perfil, { recursive: true, force: true });
   },
   vigilar: [async ({ page }, use) => {
     const malos: string[] = [];

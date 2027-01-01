@@ -38,6 +38,7 @@ class Biblioteca {
   alCargar: (() => void) | undefined;
   #porSoltar = new Set<string>();
   #revisado = 0;
+  #fila: Promise<void> = Promise.resolve();
 
   /** Todo lo que existe: el catálogo más lo guardado, aunque ya no esté en él. */
   pistas = $derived.by((): ReadonlyMap<string, Pista> => {
@@ -173,16 +174,18 @@ class Biblioteca {
     return nuevas;
   }
 
-  async alternarFavorita(id: string): Promise<void> {
-    // Primero la pantalla: así dos toques seguidos se anulan, en vez de contar como uno.
-    const s = new Set(this.favoritas);
-    const quitar = s.delete(id);
-    if (!quitar) s.add(id);
-    this.favoritas = s;
-    const db = await base();
-    if (quitar) await db.delete('favoritas', id);
-    else await db.put('favoritas', Date.now(), id);
-    this.#cambio();
+  /** Los toques hacen fila: dos seguidos se anulan. La estrella cambia cuando ya quedó guardada, nunca antes. */
+  alternarFavorita(id: string): Promise<void> {
+    const turno = this.#fila.then(async () => {
+      const db = await base();
+      const s = new Set(this.favoritas);
+      if (s.delete(id)) await db.delete('favoritas', id);
+      else { s.add(id); await db.put('favoritas', Date.now(), id); }
+      this.favoritas = s;
+      this.#cambio();
+    });
+    this.#fila = turno.catch(() => {});
+    return turno;
   }
 
   async anotarEscuchada(id: string): Promise<void> {
@@ -192,8 +195,8 @@ class Biblioteca {
   }
 
   async guardarLista(l: Lista): Promise<void> {
-    this.listas = [...this.listas.filter((x) => x.id !== l.id), l].sort((a, b) => porTitulo.compare(a.nombre, b.nombre));
     await (await base()).put('listas', l, l.id);
+    this.listas = [...this.listas.filter((x) => x.id !== l.id), l].sort((a, b) => porTitulo.compare(a.nombre, b.nombre));
     this.#cambio();
   }
   async crearLista(nombre: string, pistas: readonly string[] = []): Promise<Lista> {

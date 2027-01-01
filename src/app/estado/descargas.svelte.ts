@@ -14,6 +14,7 @@ export const EXPLICACION: Record<EstadoPedido, string> = {
   pausada: 'En pausa',
   danada: 'Llegó dañada tres veces. No se guardó.',
   sin_espacio: 'No queda espacio en el dispositivo.',
+  sin_guardar: 'Este navegador no deja guardarla. En modo privado no se puede.',
   rechazada: 'El servidor no la entregó.',
 };
 
@@ -145,7 +146,7 @@ class Descargas {
       }
     } catch (x) {
       console.warn('Descarga:', x);
-      estado = 'danada';
+      estado = 'sin_guardar';
     }
     this.#enCurso.delete(id);
     delete this.avance[id];

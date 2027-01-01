@@ -1,6 +1,6 @@
 /** Usos raros: órdenes cruzadas, dos ventanas, archivos que cambian a mitad de la música. Cada prueba nació de un error real. */
 import type { Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { analizarMp3 } from '../../src/nucleo/mp3.ts';
 import { expect, test, type Sitio } from './vigilante.ts';
 
@@ -222,6 +222,20 @@ test.describe('los archivos cambian a mitad de la música', () => {
   });
 });
 
+test('en modo privado, donde no se puede guardar, lo dice en vez de culpar al archivo', async ({ page, sitio }) => {
+  // Así responde el motor del iPhone en una ventana privada. La orden llega al proceso aparte por su código.
+  const archivo = readdirSync('dist-pruebas/assets').find((f) => /^taller\.worker.*\.js$/.test(f))!;
+  const sinDisco = "navigator.storage.getDirectory = async () => { throw new DOMException('transient', 'UnknownError'); };";
+  await page.route(`**/assets/${archivo}`, (r) => r.fulfill({ contentType: 'text/javascript', body: sinDisco + readFileSync(`dist-pruebas/assets/${archivo}`, 'utf8') }));
+  await abrir(page, sitio);
+  await pista(page, 'Santo').click();
+  await expect(pista(page, 'Santo').getByText('Este navegador no deja guardarla.')).toBeVisible();
+  await expect(barra(page).getByText(/Bajando/)).toHaveCount(0);
+  await page.goto(`${sitio.url}/biblioteca?ver=propias`);
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'Mio.mp3', mimeType: 'audio/mpeg', buffer: mp3(0) });
+  await expect(page.getByText('«Mio.mp3» no se pudo guardar. En modo privado el navegador no lo permite (UnknownError).')).toBeVisible();
+});
+
 test('una versión retirada del servidor se cambia por la nueva sin molestar', async ({ page, sitio }) => {
   await preparar(page);
   await abrir(page, sitio);
@@ -361,7 +375,7 @@ test('un respaldo con pistas repetidas no rompe la lista', async ({ page, sitio 
   await page.goto(`${sitio.url}/ajustes`);
   const texto = JSON.stringify({ app: 'alabanzas', formato: 1, favoritas: [], listas: [{ nombre: 'Doble', pistas: ['prueba-0', 'prueba-0', 'prueba-1'] }] });
   await page.getByLabel('Restaurar respaldo').setInputFiles({ name: 'r.txt', mimeType: 'text/plain', buffer: Buffer.from(texto) });
-  await expect(page.getByText('Se añadieron 0 favoritas y 1 listas.')).toBeVisible();
+  await expect(page.getByText('0 favoritas y 1 lista añadidas.')).toBeVisible();
   await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
   await page.getByRole('link', { name: /^Doble/ }).click();
   await expect(pista(page, 'Santo')).toHaveCount(1);

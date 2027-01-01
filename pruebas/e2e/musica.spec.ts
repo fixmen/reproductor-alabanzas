@@ -472,7 +472,7 @@ test.describe('mi música y biblioteca', () => {
     await entrada.setInputFiles({ name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('{"app":"otra"}') });
     await expect(p.getByText('El archivo no es un respaldo de esta app.')).toBeVisible();
     await entrada.setInputFiles({ name: 'r.txt', mimeType: 'text/plain', buffer: Buffer.from(texto) });
-    await expect(p.getByText('Se añadieron 1 favoritas y 0 listas.')).toBeVisible();
+    await expect(p.getByText('1 favorita y 0 listas añadidas.')).toBeVisible();
     await p.goto(`${sitio.url}/biblioteca?ver=favoritas`);
     await expect(p.getByText('Roca firme')).toBeVisible();
     await c.close();

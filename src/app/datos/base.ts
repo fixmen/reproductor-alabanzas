@@ -19,7 +19,7 @@ export interface Pista {
 }
 /** Una pista que está completa y comprobada en el dispositivo. Guarda sus datos: sigue sirviendo aunque salga del catálogo. */
 export interface Guardada { readonly pista: Pista; readonly medio: Medio; readonly verificada: number; readonly agregada: number }
-export type EstadoPedido = 'espera' | 'pausada' | 'danada' | 'sin_espacio' | 'rechazada';
+export type EstadoPedido = 'espera' | 'pausada' | 'danada' | 'sin_espacio' | 'sin_guardar' | 'rechazada';
 export interface Pedido { readonly id: string; readonly orden: number; readonly estado: EstadoPedido }
 export interface Lista { readonly id: string; readonly nombre: string; readonly pistas: readonly string[]; readonly creada: number }
 /** «orden» es el que había antes de mezclar. */
