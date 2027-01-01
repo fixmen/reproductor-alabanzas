@@ -231,7 +231,8 @@ test('en modo privado, donde no se puede guardar, lo dice en vez de culpar al ar
   await pista(page, 'Santo').click();
   await expect(pista(page, 'Santo').getByText('Este navegador no deja guardarla.')).toBeVisible();
   await expect(barra(page).getByText(/Bajando/)).toHaveCount(0);
-  await page.goto(`${sitio.url}/biblioteca?ver=propias`);
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await page.getByRole('link', { name: /^Mi música/ }).click();
   await page.locator('input[type=file]').first().setInputFiles({ name: 'Mio.mp3', mimeType: 'audio/mpeg', buffer: mp3(0) });
   await expect(page.getByText('«Mio.mp3» no se pudo guardar. En modo privado el navegador no lo permite (UnknownError).')).toBeVisible();
 });
