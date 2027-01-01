@@ -26,11 +26,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio
-      - run: pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink && pactl info | grep Sink
-      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run construir
-      - run: npx playwright test --project=firefox --project=webkit
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg pulseaudio
+      # Una tarjeta de sonido fingida: sin ella, Firefox no avanza el audio.
+      - run: pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright test mono --project=firefox --project=webkit --fully-parallel --workers=3
+        env:
+          MONO_VECES: '5'
+          MONO_SEMILLA: '7000'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
