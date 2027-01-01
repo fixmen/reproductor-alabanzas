@@ -88,7 +88,7 @@
 </dialog>
 
 <style>
-  dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--hondo); color: var(--sobre-hondo); color-scheme: dark; overscroll-behavior: contain; }
+  dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--hondo); color: var(--sobre-hondo); color-scheme: dark; scrollbar-color: var(--voz-4) transparent; overscroll-behavior: contain; }
   .todo { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.5rem; padding: max(0.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); max-width: 34rem; margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between; margin: 0 -0.75rem; }
   header .icono { color: var(--sobre-hondo); }
