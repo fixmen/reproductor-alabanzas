@@ -7,6 +7,9 @@ import { expect, test, type Sitio } from './vigilante.ts';
 const tonos = JSON.parse(readFileSync('fase0/src/tonos.json', 'utf8')) as Array<{ ficha: { sha256: string } }>;
 const mp3 = (i: number) => readFileSync(`web/public/tonos/${tonos[i]!.ficha.sha256}.mp3`);
 
+/** Los diez tonos pegados y sin etiquetas: casi 4 MB y cuatro minutos, como un himno de verdad. */
+const limpios = (): Buffer => Buffer.concat([...Array(10).keys()].map((i) => { const b = new Uint8Array(mp3(i)); const x = analizarMp3(b)!; return Buffer.from(b.subarray(x.inicio, x.fin)); }));
+
 /** Deja ver el audio desde la prueba. */
 async function preparar(p: Page, velocidad = 1): Promise<void> {
   await p.addInitScript((v) => {
@@ -180,8 +183,7 @@ test.describe('los archivos cambian a mitad de la música', () => {
   test('si el archivo desaparece a media pista, no se queda muda: avisa y sigue con la próxima', async ({ page, sitio }, info) => {
     test.skip(info.project.name !== 'escritorio', 'Cada motor reacciona distinto; el que se queda mudo es Chromium.');
     // Una pista larga: las cortas caben enteras en la memoria del navegador y nunca fallarían.
-    const sueltos = [...Array(10).keys()].map((i) => { const b = new Uint8Array(mp3(i)); const x = analizarMp3(b)!; return Buffer.from(b.subarray(x.inicio, x.fin)); });
-    const larga = Buffer.concat([...sueltos, ...sueltos, ...sueltos]);
+    const larga = Buffer.concat([limpios(), limpios(), limpios()]);
     await preparar(page, 16);
     await page.goto(`${sitio.url}/biblioteca?ver=propias`);
     await page.locator('input[type=file]').first().setInputFiles([['A larga', larga], ['B corta', mp3(1)]].map(([n, buffer]) => ({ name: `${n as string}.mp3`, mimeType: 'audio/mpeg', buffer: buffer as Buffer })));
@@ -197,11 +199,9 @@ test.describe('los archivos cambian a mitad de la música', () => {
   });
 
   test('un MP3 sin etiquetas, como los publicados, suena aunque esté solo en la cola', async ({ page, sitio }) => {
-    const b = new Uint8Array(mp3(4));
-    const i = analizarMp3(b)!;
     await preparar(page);
     await page.goto(`${sitio.url}/biblioteca?ver=propias`);
-    await page.locator('input[type=file]').first().setInputFiles({ name: 'Limpio.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from(b.subarray(i.inicio, i.fin)) });
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'Limpio.mp3', mimeType: 'audio/mpeg', buffer: limpios() });
     for (let n = 0; n < 3; n++) {
       await pista(page, 'Limpio').click();
       await expect.poll(() => suena(page)).toBe(true);
