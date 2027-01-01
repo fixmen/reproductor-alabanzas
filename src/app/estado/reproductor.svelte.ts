@@ -13,6 +13,8 @@ const MAX_REINTENTOS = 3;
 /** El audio está en el dispositivo: si pasa este rato sin avanzar, es que no se puede leer. Al empezar se da más margen. */
 const ATASCO = 4000;
 const ATASCO_INICIO = 20_000;
+/** Al arrancar en frío, el motor de Safari rechaza a veces un audio que está intacto. Esperas antes de cada nuevo intento. */
+const OTRA_VEZ = [0, 300, 800, 2000];
 const MAXIMO = navigator.vendor.startsWith('Apple') ? LARGO_SAFARI : LARGO;
 /** Con esto ya cuenta como escuchada. */
 const ESCUCHADA = 10;
@@ -39,7 +41,9 @@ class Reproductor {
   duracion = $derived(this.pista ? (biblioteca.guardadas.get(this.pista.id)?.medio.duracion ?? this.pista.duracion) : 0);
 
   readonly #a = new Audio();
-  #tramos: Tramo[] = [];
+  #tramos: readonly Tramo[] = [];
+  /** Lo que llevará la cinta que se está cortando: esos archivos tampoco se pueden borrar. */
+  #porCortar: readonly Tramo[] = [];
   /** La cola tal como estaba al cortar la cinta. */
   #idsCinta: readonly string[] = [];
   #tramo = 0;
@@ -69,7 +73,7 @@ class Reproductor {
     a.addEventListener('waiting', () => this.#vigilar());
     // Si se abre en la app y en el navegador, solo suena la última que se puso.
     this.#canal?.addEventListener('message', () => { if (this.activo) this.pausar(); });
-    biblioteca.enUso = (sha256) => this.#tramos.some((t) => t.sha256 === sha256);
+    biblioteca.enUso = (sha256) => [this.#tramos, this.#porCortar].some((x) => x.some((t) => t.sha256 === sha256));
     biblioteca.alCargar = () => { if (this.esperando !== undefined && biblioteca.guardadas.has(this.esperando)) void this.alLlegar(this.esperando); };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'hidden') return;
@@ -120,6 +124,7 @@ class Reproductor {
     this.segundo = segundo;
     this.esperando = undefined;
     this.activo = true;
+    this.#fallos = 0;
     this.#metadatos();
     if (biblioteca.guardadas.has(id)) {
       await this.#cargar(indice, segundo);
@@ -275,6 +280,7 @@ class Reproductor {
     const { cola: { ids }, repetir } = this;
     const medios = ids.map((id): Medio | undefined => biblioteca.guardadas.get(id)?.medio);
     const plan = planear(medios, indice, segundo, repetir, MAXIMO);
+    this.#porCortar = plan;
     const faltan = [...new Set(plan.map((t) => t.sha256))].filter((s) => !this.#archivos.has(s));
     const perdidos: string[] = [];
     await Promise.all(faltan.map((s) => biblioteca.archivo(s).then((f) => { this.#archivos.set(s, f); }, () => { perdidos.push(s); })));
@@ -286,6 +292,7 @@ class Reproductor {
     const anterior = this.#url;
     this.#url = URL.createObjectURL(cinta);
     this.#tramos = plan;
+    this.#porCortar = [];
     this.#idsCinta = ids;
     this.#tramo = 0;
     this.#turnoCinta = turno;
@@ -305,14 +312,14 @@ class Reproductor {
   /** La cinta deja de valer, pero no se suelta el audio: en el teléfono, soltarlo puede dormir la app a media descarga. */
   #callar(): void {
     this.#turno++;
-    this.#tramos = [];
+    this.#tramos = this.#porCortar = [];
     this.#archivos.clear();
     this.#a.pause();
     this.#estado(false);
   }
   #soltar(): void {
     this.#turno++;
-    this.#tramos = [];
+    this.#tramos = this.#porCortar = [];
     this.#a.removeAttribute('src');
     this.#a.load();
     if (this.#url) URL.revokeObjectURL(this.#url);
@@ -429,8 +436,11 @@ class Reproductor {
     }
     if (turno !== this.#turno) return;
     if (malos.length > 0) await this.#reparar(malos, segundo);
-    else if (this.#fallos++ < 2) await this.#cargar(this.cola.indice, segundo); // Está intacta: basta con volver a abrirla.
-    else {
+    else if (this.#fallos < OTRA_VEZ.length) { // Está intacta: basta con volver a abrirla.
+      const espera = OTRA_VEZ[this.#fallos++];
+      if (espera) await new Promise((ok) => setTimeout(ok, espera));
+      if (turno === this.#turno) await this.#cargar(this.cola.indice, segundo);
+    } else {
       avisos.decir(`«${this.pista?.titulo}» no se pudo tocar en este navegador.`);
       const otra = C.siguiente(this.cola, 'no', (id) => biblioteca.guardadas.has(id));
       if (otra !== -1) await this.saltar(otra);

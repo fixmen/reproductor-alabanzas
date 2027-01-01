@@ -109,7 +109,11 @@ async function mono(page: Page, sitio: Sitio, semilla: number): Promise<void> {
     }
     await page.waitForTimeout(500);
     const b = (await mirar(page))!;
-    expect(a.boton === 'Pausar', decir([a, b])).toBe(!a.pausado);
+    // Un instante de desacuerdo es normal mientras se recupera de un fallo; quedarse así, no.
+    if ((a.boton === 'Pausar') === a.pausado) {
+      await expect.poll(async () => { const c = await mirar(page); return !c || /Bajando|Esperando/.test(c.nota) || (c.boton === 'Pausar') !== c.pausado; }, { timeout: 5000, message: decir([a, b]) }).toBe(true);
+      continue;
+    }
     if (a.boton === 'Pausar' && b.boton === 'Pausar') {
       // El motor de Safari tarda en arrancar: lo que no puede es quedarse ahí.
       const avanza = (c: Foto | null): boolean => !c || c.t > a.t || c.cargas > a.cargas || c.titulo !== a.titulo;
