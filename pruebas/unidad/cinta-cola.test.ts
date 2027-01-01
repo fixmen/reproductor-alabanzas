@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { corte, LARGO_REPETIDA, planear, ubicar, type Medio, type Repetir } from '../../src/nucleo/cinta.ts';
+import { corte, LARGO, planear, ubicar, type Medio, type Repetir } from '../../src/nucleo/cinta.ts';
 import { agregar, depurar, mezclar, mover, quitar, restablecer, siguiente, VACIA, type Cola } from '../../src/nucleo/cola.ts';
 
 const medio = (n: number, segundos = 100, frecuencia = 44100): Medio => ({
@@ -34,7 +34,7 @@ describe('cinta', () => {
     expect(una[1]).toMatchObject({ segundo: 0, duracion: 50 });
     const todas = planear([A, B, C], 1, 0, 'todas');
     expect(todas.slice(0, 4).map((t) => t.indice)).toEqual([1, 2, 0, 1]);
-    for (const x of [una, todas]) expect(x.at(-1)!.t0 + x.at(-1)!.duracion).toBeGreaterThanOrEqual(LARGO_REPETIDA);
+    for (const x of [una, todas]) expect(x.at(-1)!.t0 + x.at(-1)!.duracion).toBeGreaterThanOrEqual(LARGO);
   });
   it('fuera de la cola no hay cinta', () => {
     expect(planear([A], 1, 0, 'no')).toEqual([]);

@@ -21,6 +21,7 @@ async function preparar(p: Page, velocidad = 1): Promise<void> {
   }, velocidad);
 }
 const suena = (p: Page) => p.evaluate(() => { const a = (window as unknown as { audio?: HTMLMediaElement }).audio; return !!a && !a.paused && a.currentTime > 0.2; });
+const cargas = (p: Page) => p.evaluate(() => (window as unknown as { cargas: number }).cargas);
 const barra = (p: Page) => p.getByRole('region', { name: 'Sonando' });
 const pista = (p: Page, t: string) => p.getByRole('listitem').getByRole('button', { name: new RegExp(`^${t}`) });
 const mando = (p: Page, n: string) => barra(p).getByRole('button', { name: n, exact: true }).filter({ visible: true });
@@ -193,6 +194,19 @@ test.describe('los archivos cambian a mitad de la música', () => {
     await expect(page.getByText('«A larga» no se pudo leer. Añádela otra vez.')).toBeVisible({ timeout: 70_000 });
     await expect(barra(page).getByText('B corta')).toBeVisible();
     await expect.poll(() => suena(page)).toBe(true);
+  });
+
+  test('un MP3 sin etiquetas, como los publicados, suena aunque esté solo en la cola', async ({ page, sitio }) => {
+    const b = new Uint8Array(mp3(4));
+    const i = analizarMp3(b)!;
+    await preparar(page);
+    await page.goto(`${sitio.url}/biblioteca?ver=propias`);
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'Limpio.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from(b.subarray(i.inicio, i.fin)) });
+    for (let n = 0; n < 3; n++) {
+      await pista(page, 'Limpio').click();
+      await expect.poll(() => suena(page)).toBe(true);
+      expect(await cargas(page)).toBe(n + 1); // A la primera, sin reintentos.
+    }
   });
 
   test('comprobar la música mientras suena no la corta ni la da por dañada', async ({ page, sitio }) => {

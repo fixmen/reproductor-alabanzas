@@ -35,8 +35,10 @@ export interface Tramo {
   readonly duracion: number;
 }
 
-/** Al repetir, la cinta se alarga hasta aquí. No ocupa más: son referencias a los mismos archivos. */
-export const LARGO_REPETIDA = 12 * 3600;
+/** La cinta no pasa de aquí. No ocupa más: son referencias a los mismos archivos. */
+export const LARGO = 12 * 3600;
+/** El motor de Safari recorre la cinta entera antes de sonar: con 12 horas tardaba hasta 7 segundos; con 2, medio. */
+export const LARGO_SAFARI = 2 * 3600;
 /** Más tramos harían lento preparar la cinta; al acabarse, se corta la siguiente. */
 const MAX_TRAMOS = 1000;
 
@@ -51,9 +53,9 @@ export function corte(m: Medio, segundo: number): { byte: number; segundo: numbe
 /**
  * Prepara la cinta desde una pista y un segundo.
  * Las pistas que no están en el dispositivo (undefined) se saltan. Un cambio de formato
- * corta la cinta: el resto irá en la siguiente.
+ * corta la cinta, y también llegar al largo máximo: el resto irá en la siguiente.
  */
-export function planear(cola: ReadonlyArray<Medio | undefined>, indice: number, segundo: number, repetir: Repetir): Tramo[] {
+export function planear(cola: ReadonlyArray<Medio | undefined>, indice: number, segundo: number, repetir: Repetir, largo = LARGO): Tramo[] {
   const tramos: Tramo[] = [];
   const n = cola.length;
   if (indice < 0 || indice >= n) return tramos;
@@ -72,11 +74,11 @@ export function planear(cola: ReadonlyArray<Medio | undefined>, indice: number, 
       t += duracion;
     }
     desde = 0;
+    if (t >= largo) break;
     if (repetir === 'no') {
       if (++i >= n) break;
     } else {
       if (repetir === 'todas') i = (i + 1) % n;
-      if (t >= LARGO_REPETIDA) break;
       // Una vuelta entera sin nada que sonar: no hay pistas disponibles.
       if (tramos.length === 0 && vistas >= n) break;
     }

@@ -94,8 +94,9 @@ async function mono(page: Page, sitio: Sitio, semilla: number): Promise<void> {
       if (azar() < 0.5) await page.waitForTimeout(Math.floor(azar() * 250));
     }
     await page.waitForTimeout(700);
-    let a = await mirar(page);
-    if (!a) continue;
+    const primera = await mirar(page);
+    if (!primera) continue;
+    let a = primera;
     // Con la red rota puede estar esperando; cuando la red vuelve, tiene que salir de ahí.
     if (/Bajando|Esperando/.test(a.nota)) {
       expect(a.boton, decir(a)).toBe('Pausar');
@@ -109,7 +110,11 @@ async function mono(page: Page, sitio: Sitio, semilla: number): Promise<void> {
     await page.waitForTimeout(500);
     const b = (await mirar(page))!;
     expect(a.boton === 'Pausar', decir([a, b])).toBe(!a.pausado);
-    if (a.boton === 'Pausar' && b.boton === 'Pausar') expect(b.t > a.t || b.cargas > a.cargas || b.titulo !== a.titulo, `no avanza\n${decir([a, b])}`).toBe(true);
+    if (a.boton === 'Pausar' && b.boton === 'Pausar') {
+      // El motor de Safari tarda en arrancar: lo que no puede es quedarse ahí.
+      const avanza = (c: Foto | null): boolean => !c || c.t > a.t || c.cargas > a.cargas || c.titulo !== a.titulo;
+      if (!avanza(b)) await expect.poll(async () => avanza(await mirar(page)), { timeout: 6000, message: `no avanza\n${decir([a, b])}` }).toBe(true);
+    }
     // El principio de la cinta identifica la pista. Solo vale si aún no pasó a la siguiente.
     if (!b.sinSrc && b.titulo === a.titulo && b.cargas === a.cargas && b.t < 2.5 && b.segundo >= Math.floor(b.t)) {
       const de = audios.flatMap((x, n) => (x.includes(b.cabeza) ? [n] : []));
