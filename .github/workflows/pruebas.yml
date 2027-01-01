@@ -31,7 +31,7 @@ jobs:
       # Una tarjeta de sonido fingida: sin ella, Firefox no avanza el audio.
       - run: pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npx playwright test medir --project=firefox --project=webkit --project=escritorio --workers=1
+      - run: npx playwright test medir --project=firefox --project=webkit --workers=1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

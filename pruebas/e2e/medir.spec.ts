@@ -5,7 +5,6 @@ const T = readdirSync('web/public/tonos').map((f) => { const b = new Uint8Array(
 test('medir', async ({ page, sitio, browserName }) => {
   test.setTimeout(300_000);
   await sitio.catalogo('1'); await page.goto(sitio.url);
-  await page.getByRole('button', { name: 'Buscar' }).first().click().catch(() => {});
   const larga = Buffer.concat(T).toString('base64'); // 3.8 MB, 4 min
   await page.evaluate(() => { const b = document.createElement('button'); b.id = 'x'; b.textContent = 'x'; b.style.cssText = 'position:fixed;top:0;left:0;z-index:99'; document.body.append(b); });
   await page.evaluate(async (s) => {
