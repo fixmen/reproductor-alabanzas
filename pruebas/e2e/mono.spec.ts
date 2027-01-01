@@ -122,7 +122,8 @@ async function mono(page: Page, sitio: Sitio, semilla: number): Promise<void> {
 test.describe('mono', () => {
   for (const n of Array.from({ length: Number(process.env['MONO_VECES'] ?? 1) }, (_, i) => SEMILLA + i)) {
     test(`semilla ${n}`, async ({ page, sitio }, info) => {
-      test.skip(info.project.name === 'movil', 'Necesita los mandos de la barra ancha.');
+      test.skip(info.project.name === 'movil', 'Es el mismo motor que «escritorio».');
+      await page.setViewportSize({ width: 1280, height: 800 }); // Con la barra ancha quedan a mano todos los mandos.
       test.setTimeout(600_000);
       await mono(page, sitio, n);
     });
