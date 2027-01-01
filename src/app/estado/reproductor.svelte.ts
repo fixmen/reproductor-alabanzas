@@ -1,4 +1,4 @@
-import { planear, ubicar, type Medio, type Repetir, type Tramo } from '../../nucleo/cinta.ts';
+import { LARGO, LARGO_SAFARI, planear, ubicar, type Medio, type Repetir, type Tramo } from '../../nucleo/cinta.ts';
 import * as C from '../../nucleo/cola.ts';
 import { base, type EstadoPedido, type Pista, type Sesion } from '../datos/base.ts';
 import { taller } from '../datos/taller.ts';
@@ -10,8 +10,10 @@ import { descargas } from './descargas.svelte.ts';
 /** Una pausa que nadie pidió, justo al empezar una cinta, se intenta remediar. */
 const VENTANA_INICIO = 2000;
 const MAX_REINTENTOS = 3;
-/** El audio está en el dispositivo: si pasa este rato sin avanzar, es que no se puede leer. */
+/** El audio está en el dispositivo: si pasa este rato sin avanzar, es que no se puede leer. Al empezar se da más margen. */
 const ATASCO = 4000;
+const ATASCO_INICIO = 20_000;
+const MAXIMO = navigator.vendor.startsWith('Apple') ? LARGO_SAFARI : LARGO;
 /** Con esto ya cuenta como escuchada. */
 const ESCUCHADA = 10;
 /** Pistas siguientes que se van bajando mientras suena una. */
@@ -272,7 +274,7 @@ class Reproductor {
     const turno = ++this.#turno;
     const { cola: { ids }, repetir } = this;
     const medios = ids.map((id): Medio | undefined => biblioteca.guardadas.get(id)?.medio);
-    const plan = planear(medios, indice, segundo, repetir);
+    const plan = planear(medios, indice, segundo, repetir, MAXIMO);
     const faltan = [...new Set(plan.map((t) => t.sha256))].filter((s) => !this.#archivos.has(s));
     const perdidos: string[] = [];
     await Promise.all(faltan.map((s) => biblioteca.archivo(s).then((f) => { this.#archivos.set(s, f); }, () => { perdidos.push(s); })));
@@ -410,7 +412,7 @@ class Reproductor {
   #vigilar(): void {
     const turno = this.#turno;
     const t = this.#a.currentTime;
-    setTimeout(() => { if (turno === this.#turno && !this.#a.paused && !this.#a.ended && this.#a.currentTime === t) void this.#alFallar(); }, ATASCO);
+    setTimeout(() => { if (turno === this.#turno && !this.#a.paused && !this.#a.ended && this.#a.currentTime === t) void this.#alFallar(); }, this.#a.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? ATASCO : ATASCO_INICIO);
   }
 
   /** El audio no se pudo leer. Antes de culpar a nadie, se comprueba el hash de la que suena y de la que viene. */
