@@ -15,11 +15,11 @@
     <i class="linea" style:width={`${parte}%`}></i>
     <button type="button" class="abrir" onclick={alAbrir}>
       <span class="titulo">{p.titulo}</span>
-      <span class="nota">{#if reproductor.esperando}Bajando{avance ? `, ${Math.round(avance * 100)} %` : '…'}{:else}{p.interprete}{/if}</span>
+      <span class="nota">{#if reproductor.esperando && descargas.sinRed}Esperando conexión{:else if reproductor.esperando}Bajando{avance ? `, ${Math.round(avance * 100)} %` : '…'}{:else}{p.interprete}{/if}</span>
       <span class="oculto">Abrir el reproductor</span>
     </button>
     <div class="movil">
-      <button type="button" class="icono" aria-label={reproductor.sonando ? 'Pausar' : 'Reproducir'} onclick={() => reproductor.alternar()}><Icono nombre={reproductor.sonando ? 'pausa' : 'tocar'} lleno={!reproductor.sonando} /></button>
+      <button type="button" class="icono" aria-label={reproductor.activo ? 'Pausar' : 'Reproducir'} onclick={() => reproductor.alternar()}><Icono nombre={reproductor.activo ? 'pausa' : 'tocar'} lleno={!reproductor.activo} /></button>
       <button type="button" class="icono" aria-label="Siguiente" onclick={() => reproductor.siguiente()}><Icono nombre="siguiente" lleno /></button>
     </div>
     <div class="amplio"><Mandos /><Avance /></div>

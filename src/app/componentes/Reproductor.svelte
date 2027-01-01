@@ -28,8 +28,14 @@
     if (panel !== 'letra' || !('wakeLock' in navigator)) return;
     let candado: WakeLockSentinel | undefined;
     let vivo = true;
-    void navigator.wakeLock.request('screen').then((c) => { if (vivo) candado = c; else void c.release(); }, () => {});
-    return () => { vivo = false; void candado?.release(); };
+    // El teléfono suelta el candado cada vez que se sale de la app: al volver hay que pedirlo otra vez.
+    const pedir = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      void navigator.wakeLock.request('screen').then((c) => { if (vivo) candado = c; else void c.release(); }, () => {});
+    };
+    pedir();
+    document.addEventListener('visibilitychange', pedir);
+    return () => { vivo = false; document.removeEventListener('visibilitychange', pedir); void candado?.release(); };
   });
 
   function soltar(e: TouchEvent): void {
@@ -57,7 +63,7 @@
       </div>
       <div class="pie">
         <h2>{p.titulo}</h2>
-        <p role="status">{#if reproductor.esperando}Bajando antes de sonar{avance ? `, ${Math.round(avance * 100)} %` : '…'}{:else}{p.interprete}{/if}</p>
+        <p role="status">{#if reproductor.esperando && descargas.sinRed}Esperando conexión{:else if reproductor.esperando}Bajando antes de sonar{avance ? `, ${Math.round(avance * 100)} %` : '…'}{:else}{p.interprete}{/if}</p>
         <Avance />
         <Mandos grande />
         <div class="opciones">
@@ -82,7 +88,7 @@
 </dialog>
 
 <style>
-  dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--hondo); color: var(--sobre-hondo); overscroll-behavior: contain; }
+  dialog { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--hondo); color: var(--sobre-hondo); color-scheme: dark; overscroll-behavior: contain; }
   .todo { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.5rem; padding: max(0.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); max-width: 34rem; margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between; margin: 0 -0.75rem; }
   header .icono { color: var(--sobre-hondo); }

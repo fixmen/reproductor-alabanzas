@@ -4,6 +4,7 @@
  * Se maneja desde /_de/NOMBRE seguido de:
  *  /_publicar/N     existe la versión N de la app; «rota» llega alterada.
  *  /_catalogo/X     cambia lo que se entrega como catálogo: 1, 2, viejo, ajeno, alterado, ninguno.
+ *                   «3» trae otro archivo para «Cantaré a Jehová» y «Oíd la voz», y retira los de antes.
  *  /_fallo/X        cómo se portan las descargas: ninguno, alterar, cortar, lento, sinrango, 404.
  */
 import { createHash } from 'node:crypto';
@@ -37,6 +38,9 @@ const sobre = async (c: Catalogo, k = admin): Promise<string> => sellar(c, await
 const CATALOGOS: Record<string, string> = {
   '1': await sobre(catalogo(5, 8)), '2': await sobre(catalogo(6, 10)), viejo: await sobre(catalogo(1, 3)), ajeno: await sobre(catalogo(99, 1), ajena),
 };
+const corregido = catalogo(7, 8);
+CATALOGOS['3'] = await sobre({ ...corregido, alabanzas: corregido.alabanzas.map((a, i) => (i === 1 || i === 2 ? { ...a, ficha: tonos[i + 7]!.ficha } : a)) });
+const RETIRADOS = [1, 2].map((i) => `/a/${tonos[i]!.ficha.sha256}.mp3`);
 CATALOGOS['alterado'] = CATALOGOS['2']!.replace('"version":6', '"version":60');
 
 const TIPOS: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.mp3': 'audio/mpeg' };
@@ -74,7 +78,7 @@ createServer((q, r) => {
       return;
     }
     if (ruta.startsWith('/a/')) {
-      if (fallo === '404') throw new Error('404');
+      if (fallo === '404' || (cual === '3' && RETIRADOS.includes(ruta))) throw new Error('404');
       let b = Buffer.from(readFileSync(join(RAIZ, 'web/public/tonos', normalize(ruta.slice(3)))));
       const total = b.length;
       const desde = fallo === 'sinrango' ? 0 : Number(/bytes=(\d+)-/.exec(q.headers.range ?? '')?.[1] ?? 0);

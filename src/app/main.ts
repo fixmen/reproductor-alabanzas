@@ -16,6 +16,7 @@ navegacion.iniciar();
 dispositivo.iniciar();
 reproductor.iniciar();
 descargas.alLlegar = (id) => void reproductor.alLlegar(id);
+descargas.alNoLlegar = (id, motivo) => reproductor.noLlega(id, motivo);
 void biblioteca.iniciar().then(async () => {
   await reproductor.restaurar();
   await descargas.iniciar();

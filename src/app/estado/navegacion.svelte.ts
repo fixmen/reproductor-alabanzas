@@ -19,7 +19,7 @@ class Navegacion {
     document.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element).closest?.('a');
-      if (!a || a.target || a.origin !== location.origin || !buscarRuta(a.pathname)) return;
+      if (!a || a.target || a.origin !== location.origin || a.hash || !buscarRuta(a.pathname)) return;
       e.preventDefault();
       this.ir(a.pathname, new URLSearchParams(a.search).get('ver') ?? '');
     });

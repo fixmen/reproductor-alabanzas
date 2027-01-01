@@ -44,6 +44,22 @@ export function mezclar(c: Cola, azar: () => number = Math.random): Cola {
   return { ids: [c.ids[c.indice]!, ...resto], indice: 0 };
 }
 
+/** Deshace la mezcla: vuelve al orden de antes, sin perder lo añadido ni revivir lo quitado, aunque haya repetidas. */
+export function restablecer(c: Cola, orden: readonly string[]): Cola {
+  const quedan = new Map<string, number>();
+  for (const id of c.ids) quedan.set(id, (quedan.get(id) ?? 0) + 1);
+  const toma = (id: string): boolean => {
+    const n = quedan.get(id) ?? 0;
+    quedan.set(id, n - 1);
+    return n > 0;
+  };
+  const previas = orden.filter(toma);
+  // De atrás hacia delante: lo añadido va al final de la cola.
+  const nuevas = c.ids.toReversed().filter(toma).toReversed();
+  const ids = [...previas, ...nuevas];
+  return { ids, indice: c.indice < 0 ? c.indice : ids.indexOf(c.ids[c.indice]!) };
+}
+
 /** Quita de la cola lo que ya no existe, sin perder el lugar. */
 export function depurar(c: Cola, existe: (id: string) => boolean): Cola {
   let r = c;

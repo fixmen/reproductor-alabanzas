@@ -24,7 +24,7 @@
   }
   async function borrar(): Promise<void> {
     await biblioteca.borrarGuardada(pista.id);
-    if (pista.origen === 'propia') reproductor.olvidar(pista.id);
+    reproductor.seBorro(pista);
     avisos.decir(pista.origen === 'propia' ? `«${pista.titulo}» se borró de la app.` : `Se liberaron ${tamanoLegible(pista.ficha.tamano)}.`);
   }
 </script>

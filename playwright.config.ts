@@ -17,8 +17,8 @@ export default defineConfig({
     { name: 'escritorio', use: { ...devices['Desktop Chrome'], ...chrome }, testIgnore: /motores/ },
     // Los otros dos motores. Playwright solo admite service workers en Chromium: el modo sin internet se prueba ahí.
     ...(process.env['CI'] ? [
-      { name: 'firefox', use: devices['Desktop Firefox'], testMatch: /motores/ },
-      { name: 'webkit', use: devices['iPhone 15'], testMatch: /motores/ },
+      { name: 'firefox', use: devices['Desktop Firefox'], testMatch: /motores|raros/ },
+      { name: 'webkit', use: devices['iPhone 15'], testMatch: /motores|raros/ },
     ] : []),
   ],
   webServer: [

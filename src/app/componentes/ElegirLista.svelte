@@ -8,6 +8,7 @@
 
   const { ids }: { ids: readonly string[] } = $props();
   let nombre = $state('');
+  let creando = false;
   const cerrar = (): void => { menu.paraLista = undefined; };
 
   async function anadir(l: Lista): Promise<void> {
@@ -18,7 +19,8 @@
   }
   async function crear(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    if (!nombre.trim()) return;
+    if (creando || !nombre.trim()) return;
+    creando = true;
     const l = await biblioteca.crearLista(nombre, ids);
     avisos.decir(`Lista «${l.nombre}» creada.`);
     cerrar();

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { corte, LARGO_REPETIDA, planear, ubicar, type Medio, type Repetir } from '../../src/nucleo/cinta.ts';
-import { agregar, depurar, mezclar, mover, quitar, siguiente, VACIA, type Cola } from '../../src/nucleo/cola.ts';
+import { agregar, depurar, mezclar, mover, quitar, restablecer, siguiente, VACIA, type Cola } from '../../src/nucleo/cola.ts';
 
 const medio = (n: number, segundos = 100, frecuencia = 44100): Medio => ({
   sha256: String(n), inicio: 10, fin: 10 + segundos * 100, duracion: segundos, frecuencia, canales: 2, paso: 0.5,
@@ -84,6 +84,20 @@ describe('cola', () => {
       expect(y.ids[y.indice]).toBe(x.ids[x.indice]);
       expect([...y.ids].sort()).toEqual([...x.ids].sort());
     }), { numRuns: 1000 });
+  });
+  it('deshacer la mezcla conserva lo añadido, no revive lo quitado y respeta las repetidas', () => {
+    const orden = [...'abca'];
+    expect(restablecer(c('cbaa', 0), orden)).toEqual(c('abca', 2));
+    expect(restablecer(c('cba', 0), orden)).toEqual(c('abc', 2)); // se quitó una «a»
+    expect(restablecer(c('caxba', 2), orden)).toEqual(c('abcax', 4)); // se añadió «x»
+    expect(restablecer(c('baa', 0), [...'ab'])).toEqual(c('aba', 1)); // se añadió otra «a»
+    expect(restablecer(VACIA, orden)).toEqual(VACIA);
+    fc.assert(fc.property(fc.array(fc.constantFrom('a', 'b', 'c', 'd'), { minLength: 1, maxLength: 12 }), fc.array(fc.constantFrom('a', 'b', 'x')), fc.nat(), (orden, ids, k) => {
+      const cola = { ids: [...ids, orden[0]!], indice: k % (ids.length + 1) };
+      const r = restablecer(cola, orden);
+      expect([...r.ids].toSorted()).toEqual([...cola.ids].toSorted());
+      expect(r.ids[r.indice]).toBe(cola.ids[cola.indice]);
+    }));
   });
   it('mezclar conserva todas y deja primera la que suena', () => {
     const m = mezclar(c('abcdefgh', 3), () => 0);

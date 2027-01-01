@@ -21,7 +21,8 @@ const TROZO = 1024 * 1024;
 const MAXIMO_PROPIO = 60 * 1024 * 1024;
 const almacen = new AlmacenOpfs();
 const progreso = new ProgresoIdb(base);
-const cortes = new Map<string, AbortController>();
+/** Lo que se está bajando: cómo cortarlo y cuándo termina de verdad. */
+const cortes = new Map<string, { corte: AbortController; fin: Promise<void> }>();
 
 async function leerMedio(ficha: FichaArchivo): Promise<Medio> {
   const info = analizarMp3(await almacen.leer(ficha.sha256, 0, ficha.tamano));
@@ -34,7 +35,8 @@ async function atender(id: number, o: Orden): Promise<unknown> {
     case 'descargar': {
       if (!fichaValida(o.ficha)) throw new Error('Ficha no válida');
       const corte = new AbortController();
-      cortes.set(o.ficha.sha256, corte);
+      let terminar = (): void => {};
+      cortes.set(o.ficha.sha256, { corte, fin: new Promise((ok) => { terminar = ok; }) });
       try {
         const r = await descargar(o.url, o.ficha, almacen, progreso, {
           pedir: (u, i) => fetch(u, i),
@@ -45,10 +47,11 @@ async function atender(id: number, o: Orden): Promise<unknown> {
       } finally {
         cortes.delete(o.ficha.sha256);
         await almacen.cerrar(o.ficha.sha256);
+        terminar();
       }
     }
     case 'pausar':
-      cortes.get(o.sha256)?.abort();
+      cortes.get(o.sha256)?.corte.abort();
       return null;
     case 'verificar':
       try {
@@ -64,8 +67,11 @@ async function atender(id: number, o: Orden): Promise<unknown> {
       if (!analizarMp3(datos)) throw new Error('no es un MP3 que se pueda leer');
       const ficha = await crearFicha(datos, TROZO);
       try {
-        await almacen.escribir(ficha.sha256, 0, datos);
-        await almacen.recortar(ficha.sha256, datos.length);
+        // Si ya está y está bien, no se toca: puede ser la que suena en este momento.
+        if ((await almacen.tamano(ficha.sha256)) !== datos.length || (await trozosMalos(ficha, almacen)).length > 0) {
+          await almacen.escribir(ficha.sha256, 0, datos);
+          await almacen.recortar(ficha.sha256, datos.length);
+        }
         if ((await trozosMalos(ficha, almacen)).length > 0) throw new Error('el disco no lo guardó bien');
         return { ficha, medio: await leerMedio(ficha) } satisfies Importado;
       } finally {
@@ -73,7 +79,9 @@ async function atender(id: number, o: Orden): Promise<unknown> {
       }
     }
     case 'borrar':
-      cortes.get(o.sha256)?.abort();
+      // Borrar antes de que la descarga suelte el archivo lo haría reaparecer a medias.
+      cortes.get(o.sha256)?.corte.abort();
+      await cortes.get(o.sha256)?.fin;
       await almacen.borrar(o.sha256);
       await progreso.olvidar(o.sha256);
       return null;

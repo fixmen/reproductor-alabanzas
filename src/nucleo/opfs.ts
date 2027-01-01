@@ -82,6 +82,17 @@ export class AlmacenOpfs implements Almacen {
   }
 }
 
+/** Nombre y fecha de cada archivo de audio en el disco. */
+export async function* archivosGuardados(): AsyncGenerator<[nombre: string, modificado: number]> {
+  const todos = (await carpeta()) as FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };
+  const nombres: string[] = [];
+  for await (const h of todos.values()) if (h.kind === 'file') nombres.push(h.name);
+  for (const n of nombres) {
+    const f = await archivoGuardado(n).catch(() => undefined);
+    if (f) yield [n, f.lastModified];
+  }
+}
+
 /** El archivo tal como está en disco, sin cargarlo en memoria. */
 export async function archivoGuardado(nombre: string): Promise<File> {
   return (await (await carpeta()).getFileHandle(nombre)).getFile();

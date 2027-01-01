@@ -22,7 +22,8 @@ export interface Guardada { readonly pista: Pista; readonly medio: Medio; readon
 export type EstadoPedido = 'espera' | 'pausada' | 'danada' | 'sin_espacio' | 'rechazada';
 export interface Pedido { readonly id: string; readonly orden: number; readonly estado: EstadoPedido }
 export interface Lista { readonly id: string; readonly nombre: string; readonly pistas: readonly string[]; readonly creada: number }
-export interface Sesion { ids: string[]; indice: number; segundo: number; repetir: Repetir; velocidad: number }
+/** «orden» es el que había antes de mezclar. */
+export interface Sesion { ids: string[]; indice: number; segundo: number; repetir: Repetir; velocidad: number; orden?: string[] }
 
 interface Esquema extends DBSchema {
   trozos: { key: [string, number]; value: true };

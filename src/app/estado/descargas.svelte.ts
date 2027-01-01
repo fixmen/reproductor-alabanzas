@@ -24,6 +24,8 @@ class Descargas {
   sinRed = $state(false);
   /** Lo pone el reproductor, para tocar en cuanto llegue lo que se pidió. */
   alLlegar: ((id: string) => void) | undefined;
+  /** Y para no quedarse esperando lo que no va a llegar. */
+  alNoLlegar: ((id: string, motivo: EstadoPedido | 'sin_red' | 'cancelada') => void) | undefined;
   #enCurso = new Set<string>();
   #duena = false;
   #orden = 0;
@@ -33,11 +35,23 @@ class Descargas {
   detenidas = $derived([...this.pedidos.values()].filter((p) => p.estado !== 'espera'));
 
   async iniciar(): Promise<void> {
+    taller.encender();
     await this.#leer();
-    canal?.addEventListener('message', () => void this.#leer().then(() => this.#seguir()));
+    canal?.addEventListener('message', () => void this.#leer().then(() => {
+      // Otra ventana pudo pausar o cancelar lo que esta está bajando, o enterarse aquí de que lo suyo falló.
+      for (const id of this.#enCurso) if (this.pedidos.get(id)?.estado !== 'espera') this.#cortar(id);
+      for (const p of this.detenidas) this.alNoLlegar?.(p.id, p.estado);
+      this.#seguir();
+    }));
     addEventListener('online', () => { this.sinRed = false; this.#seguir(); });
     // Con dos ventanas abiertas, solo una descarga; si se cierra, la otra toma el relevo.
-    const trabajar = (): Promise<never> => { this.#duena = true; this.#seguir(); return new Promise(() => {}); };
+    const trabajar = (): Promise<never> => {
+      this.#duena = true;
+      this.#seguir();
+      const enCamino = [...this.pedidos.keys()].map((id) => biblioteca.pistas.get(id)?.ficha.sha256).filter((s) => s !== undefined);
+      void biblioteca.limpiar(new Set(enCamino)).catch(() => { /* se intentará en otra apertura */ });
+      return new Promise(() => {});
+    };
     if (navigator.locks) void navigator.locks.request('alabanzas-descargas', trabajar);
     else void trabajar();
   }
@@ -68,7 +82,7 @@ class Descargas {
   async pedir(pistas: readonly Pista[], antes = false): Promise<number> {
     const faltan = pistas.filter((p) => this.necesita(p) && (antes || this.pedidos.get(p.id)?.estado !== 'espera'));
     if (faltan.length === 0) return 0;
-    if (!antes) await navigator.storage.persist?.().catch(() => false);
+    if (!antes) void navigator.storage.persist?.().catch(() => false); // Firefox lo pregunta: no se espera la respuesta.
     const primero = Math.min(0, ...[...this.pedidos.values()].map((p) => p.orden)) - faltan.length;
     await this.#poner(faltan.map((p, i) => ({ id: p.id, estado: 'espera', orden: antes ? primero + i : ++this.#orden })));
     this.#seguir();
@@ -78,7 +92,7 @@ class Descargas {
   async pausar(id?: string): Promise<void> {
     const ps = [...this.pedidos.values()].filter((p) => p.estado === 'espera' && (!id || p.id === id));
     await this.#poner(ps.map((p) => ({ ...p, estado: 'pausada' })));
-    for (const p of ps) this.#cortar(p.id);
+    for (const p of ps) { this.#cortar(p.id); this.alNoLlegar?.(p.id, 'pausada'); }
   }
   async continuar(id?: string): Promise<void> {
     await this.#poner([...this.pedidos.values()].filter((p) => p.estado !== 'espera' && (!id || p.id === id)).map((p) => ({ ...p, estado: 'espera' })));
@@ -86,10 +100,11 @@ class Descargas {
     this.#seguir();
   }
   async cancelar(id: string): Promise<void> {
+    this.alNoLlegar?.(id, 'cancelada');
     await this.#quitar(id);
-    this.#cortar(id);
+    if (this.#enCurso.has(id)) { this.#cortar(id); return; } // Al detenerse, borra lo que llevaba.
     const p = biblioteca.pistas.get(id);
-    if (p && this.necesita(p)) await taller.pedir({ tipo: 'borrar', sha256: p.ficha.sha256 }).catch(() => {});
+    if (p && this.necesita(p)) await biblioteca.soltar(p.ficha.sha256);
   }
   #cortar(id: string): void {
     const p = biblioteca.pistas.get(id);
@@ -100,7 +115,8 @@ class Descargas {
     if (!this.#duena || this.sinRed) return;
     const maximo = matchMedia('(min-width: 1024px)').matches ? 4 : 2;
     for (const p of this.bajando) {
-      if (this.#enCurso.size >= maximo) return;
+      // La que alguien quiere oír ya (orden negativo) no espera a que termine otra.
+      if (this.#enCurso.size >= (p.orden < 0 ? maximo + 1 : maximo)) return;
       if (!this.#enCurso.has(p.id)) void this.#bajar(p);
     }
   }
@@ -108,6 +124,7 @@ class Descargas {
   async #bajar(pedido: Pedido): Promise<void> {
     const { id } = pedido;
     const pista = biblioteca.pistas.get(id);
+    if (!pista) this.alNoLlegar?.(id, 'rechazada');
     if (!pista || !this.necesita(pista)) { await this.#quitar(id); this.#seguir(); return; }
     this.#enCurso.add(id);
     this.avance[id] ??= 0;
@@ -121,7 +138,7 @@ class Descargas {
           (parte) => { this.avance[id] = parte; },
         );
         estado = r.estado;
-        if ('medio' in r) {
+        if ('medio' in r && this.pedidos.has(id)) {
           await biblioteca.guardar({ pista, medio: r.medio, verificada: Date.now(), agregada: Date.now() });
           this.alLlegar?.(id);
         }
@@ -132,13 +149,21 @@ class Descargas {
     }
     this.#enCurso.delete(id);
     delete this.avance[id];
+    // ¿No está? Quizá se publicó una versión corregida y el catálogo de aquí es el de antes.
+    if (estado === 'rechazada') {
+      await biblioteca.sincronizar();
+      if (biblioteca.pistas.get(id)?.ficha.sha256 !== pista.ficha.sha256) { this.#seguir(); return; }
+    }
     const actual = this.pedidos.get(id);
-    if (estado === 'lista') await this.#quitar(id);
+    if (!actual) await biblioteca.soltar(pista.ficha.sha256); // Se canceló mientras bajaba.
+    else if (estado === 'lista') await this.#quitar(id);
     else if (estado === 'sin_red') {
       this.sinRed = true;
+      this.alNoLlegar?.(id, estado);
       clearTimeout(this.#reintento);
       this.#reintento = setTimeout(() => { this.sinRed = false; this.#seguir(); }, 30_000);
-    } else if (estado !== 'pausada' && actual?.estado === 'espera') {
+    } else if (estado !== 'pausada' && actual.estado === 'espera') {
+      this.alNoLlegar?.(id, estado);
       if (estado === 'sin_espacio') {
         await this.#poner(this.bajando.map((p) => ({ ...p, estado: 'sin_espacio' as const })));
         avisos.decir('No queda espacio. Lo ya descargado se conserva.');

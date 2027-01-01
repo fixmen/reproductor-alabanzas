@@ -4,7 +4,7 @@ import { expect, test as basico } from '@playwright/test';
 export interface Sitio {
   url: string;
   publicar(version: string): Promise<void>;
-  catalogo(cual: '1' | '2' | 'viejo' | 'ajeno' | 'alterado' | 'ninguno'): Promise<void>;
+  catalogo(cual: '1' | '2' | '3' | 'viejo' | 'ajeno' | 'alterado' | 'ninguno'): Promise<void>;
   fallo(cual: 'ninguno' | 'alterar' | 'cortar' | 'lento' | 'sinrango' | '404'): Promise<void>;
   pedidos(): Promise<string[]>;
 }

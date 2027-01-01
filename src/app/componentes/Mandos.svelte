@@ -8,7 +8,7 @@
 <div class={['mandos', { grande }]}>
   <button type="button" class="icono extra" aria-pressed={reproductor.aleatorio} aria-label="Orden aleatorio" onclick={() => reproductor.cambiarAleatorio()}><Icono nombre="mezclar" /></button>
   <button type="button" class="icono" aria-label="Anterior" onclick={() => reproductor.anterior()}><Icono nombre="anterior" lleno /></button>
-  <button type="button" class="icono principal" aria-label={reproductor.sonando ? 'Pausar' : 'Reproducir'} onclick={() => reproductor.alternar()}><Icono nombre={reproductor.sonando ? 'pausa' : 'tocar'} lleno={!reproductor.sonando} /></button>
+  <button type="button" class="icono principal" aria-label={reproductor.activo ? 'Pausar' : 'Reproducir'} onclick={() => reproductor.alternar()}><Icono nombre={reproductor.activo ? 'pausa' : 'tocar'} lleno={!reproductor.activo} /></button>
   <button type="button" class="icono" aria-label="Siguiente" onclick={() => reproductor.siguiente()}><Icono nombre="siguiente" lleno /></button>
   <button type="button" class="icono extra" aria-pressed={reproductor.repetir !== 'no'} aria-label={REPETIR[reproductor.repetir]} onclick={() => reproductor.cambiarRepetir()}><Icono nombre="repetir" />{#if reproductor.repetir === 'una'}<b>1</b>{/if}</button>
 </div>

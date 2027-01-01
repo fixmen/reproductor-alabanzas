@@ -27,6 +27,9 @@ class Taller {
     return w;
   }
 
+  /** Lo arranca ya: si otra ventana actualiza la app, el archivo de este proceso dejaría de existir. */
+  encender(): void { this.#trabajador(); }
+
   pedir<T>(orden: Orden, avance?: (parte: number) => void): Promise<T> {
     const id = ++this.#n;
     return new Promise<T>((ok, mal) => {

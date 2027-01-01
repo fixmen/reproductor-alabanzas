@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { abrirCatalogo, CatalogoRechazado, MAX_CATALOGO, type Catalogo } from '../../nucleo/catalogo.ts';
-import { archivoGuardado } from '../../nucleo/opfs.ts';
+import { archivoGuardado, archivosGuardados } from '../../nucleo/opfs.ts';
 import { CLAVES, ORIGEN } from '../config.ts';
 import { base, type Guardada, type Lista, type Pista } from '../datos/base.ts';
 import { taller } from '../datos/taller.ts';
@@ -18,6 +18,10 @@ const Respaldo = v.object({
 });
 
 const porTitulo = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+/** Al volver a la app se pregunta por himnos nuevos, pero no más seguido que esto. */
+const REVISAR = 10 * 60_000;
+/** Un archivo que ya no es de nadie se borra al abrir, si no es reciente: otra ventana podría estar guardándolo. */
+const HUERFANO = 24 * 3600_000;
 const canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('alabanzas-biblioteca') : undefined;
 
 class Biblioteca {
@@ -29,6 +33,11 @@ class Biblioteca {
   listas = $state.raw<readonly Lista[]>([]);
   escuchadas = $state.raw<ReadonlyMap<string, number>>(new Map());
   importando = $state<{ hechas: number; total: number } | undefined>();
+  /** Los pone el reproductor: si está sonando de ese archivo, y qué hacer cuando otra ventana cambia algo. */
+  enUso: ((sha256: string) => boolean) | undefined;
+  alCargar: (() => void) | undefined;
+  #porSoltar = new Set<string>();
+  #revisado = 0;
 
   /** Todo lo que existe: el catálogo más lo guardado, aunque ya no esté en él. */
   pistas = $derived.by((): ReadonlyMap<string, Pista> => {
@@ -63,8 +72,12 @@ class Biblioteca {
   }
 
   iniciar(): Promise<void> {
-    canal?.addEventListener('message', () => void this.cargar());
+    canal?.addEventListener('message', () => void this.cargar().then(() => this.alCargar?.()));
     addEventListener('online', () => void this.sincronizar());
+    // En el celular la app queda abierta días enteros: sin esto no se enteraría de los himnos nuevos.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && Date.now() - this.#revisado > REVISAR) void this.sincronizar();
+    });
     return this.cargar().then(() => { void this.sincronizar(); });
   }
   #cambio(): void { canal?.postMessage('cambio'); }
@@ -72,12 +85,13 @@ class Biblioteca {
   /** Trae el catálogo si hay uno nuevo. Si algo no cuadra, se queda con el que tenía. */
   async sincronizar(): Promise<void> {
     if (CLAVES.length === 0 || !navigator.onLine) return;
+    this.#revisado = Date.now();
     try {
       const r = await fetch(`${ORIGEN}/catalogo/actual.txt`, { cache: 'no-cache', credentials: 'omit' });
       if (!r.ok || Number(r.headers.get('Content-Length') ?? 0) > MAX_CATALOGO) return;
       const actual = this.catalogo?.version ?? 0;
       const c = await abrirCatalogo(await r.text(), CLAVES, actual);
-      if (c.version === actual) return;
+      if (c.version <= (this.catalogo?.version ?? 0)) return;
       await (await base()).put('varios', c, 'catalogo');
       this.catalogo = c;
       this.#cambio();
@@ -90,14 +104,26 @@ class Biblioteca {
     const previa = this.guardadas.get(g.pista.id);
     await (await base()).put('guardadas', g, g.pista.id);
     this.guardadas = new Map(this.guardadas).set(g.pista.id, g);
-    if (previa && previa.medio.sha256 !== g.medio.sha256) await this.#soltar(previa.medio.sha256);
+    if (previa && previa.medio.sha256 !== g.medio.sha256) await this.soltar(previa.medio.sha256);
     this.#cambio();
   }
 
-  /** Borra el archivo solo si ninguna otra pista lo usa. */
-  async #soltar(sha256: string): Promise<void> {
+  /** Borra el archivo solo si ninguna otra pista lo usa. Si está sonando, espera a que deje de sonar. */
+  async soltar(sha256: string): Promise<void> {
     for (const g of this.guardadas.values()) if (g.medio.sha256 === sha256) return;
-    await taller.pedir({ tipo: 'borrar', sha256 });
+    if (this.enUso?.(sha256)) { this.#porSoltar.add(sha256); return; }
+    await taller.pedir({ tipo: 'borrar', sha256 }).catch(() => { /* lo tiene otra ventana: se borrará al abrir otro día */ });
+  }
+  async soltarPendientes(): Promise<void> {
+    const ya = [...this.#porSoltar].filter((s) => !this.enUso?.(s));
+    for (const s of ya) this.#porSoltar.delete(s);
+    for (const s of ya) await this.soltar(s);
+  }
+  /** Borra lo que quedó en el disco sin dueño, por ejemplo al cerrar la app a mitad de un cambio. */
+  async limpiar(enCamino: ReadonlySet<string>): Promise<void> {
+    for await (const [nombre, modificado] of archivosGuardados()) {
+      if (!enCamino.has(nombre) && Date.now() - modificado > HUERFANO) await this.soltar(nombre);
+    }
   }
 
   async borrarGuardada(id: string): Promise<void> {
@@ -107,7 +133,7 @@ class Biblioteca {
     const m = new Map(this.guardadas);
     m.delete(id);
     this.guardadas = m;
-    await this.#soltar(g.medio.sha256);
+    await this.soltar(g.medio.sha256);
     this.#cambio();
   }
 
@@ -121,10 +147,11 @@ class Biblioteca {
   }
 
   async importar(archivos: readonly File[]): Promise<string[]> {
+    if (this.importando) { avisos.decir('Espera a que se terminen de añadir las anteriores.'); return []; }
     const nuevas: string[] = [];
     const errores: string[] = [];
-    await navigator.storage.persist?.().catch(() => false);
     this.importando = { hechas: 0, total: archivos.length };
+    void navigator.storage.persist?.().catch(() => false); // Firefox lo pregunta: no se espera la respuesta.
     for (const [i, archivo] of archivos.entries()) {
       try {
         const { ficha, medio } = await taller.pedir<Importado>({ tipo: 'importar', archivo });
@@ -147,11 +174,14 @@ class Biblioteca {
   }
 
   async alternarFavorita(id: string): Promise<void> {
+    // Primero la pantalla: así dos toques seguidos se anulan, en vez de contar como uno.
     const s = new Set(this.favoritas);
-    const db = await base();
-    if (s.delete(id)) await db.delete('favoritas', id);
-    else { s.add(id); await db.put('favoritas', Date.now(), id); }
+    const quitar = s.delete(id);
+    if (!quitar) s.add(id);
     this.favoritas = s;
+    const db = await base();
+    if (quitar) await db.delete('favoritas', id);
+    else await db.put('favoritas', Date.now(), id);
     this.#cambio();
   }
 
@@ -162,12 +192,12 @@ class Biblioteca {
   }
 
   async guardarLista(l: Lista): Promise<void> {
-    await (await base()).put('listas', l, l.id);
     this.listas = [...this.listas.filter((x) => x.id !== l.id), l].sort((a, b) => porTitulo.compare(a.nombre, b.nombre));
+    await (await base()).put('listas', l, l.id);
     this.#cambio();
   }
   async crearLista(nombre: string, pistas: readonly string[] = []): Promise<Lista> {
-    const l: Lista = { id: crypto.randomUUID(), nombre: nombre.trim().slice(0, 80), pistas: [...pistas], creada: Date.now() };
+    const l: Lista = { id: crypto.randomUUID(), nombre: nombre.trim().slice(0, 80), pistas: [...new Set(pistas)], creada: Date.now() };
     await this.guardarLista(l);
     return l;
   }
@@ -196,7 +226,7 @@ class Biblioteca {
     this.favoritas = new Set([...this.favoritas, ...nuevas]);
     let listas = 0;
     for (const l of r.output.listas) {
-      const igual = this.listas.some((x) => x.nombre === l.nombre && x.pistas.join() === l.pistas.join());
+      const igual = this.listas.some((x) => x.nombre === l.nombre && x.pistas.join() === [...new Set(l.pistas)].join());
       if (!igual) { await this.crearLista(l.nombre, l.pistas); listas++; }
     }
     this.#cambio();

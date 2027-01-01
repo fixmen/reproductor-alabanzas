@@ -18,7 +18,7 @@
     if (e.key === ' ' && !enBoton) reproductor.alternar();
     else if (e.key === 'ArrowLeft') void (e.shiftKey ? reproductor.anterior() : reproductor.buscar(reproductor.segundo - 5));
     else if (e.key === 'ArrowRight') void (e.shiftKey ? reproductor.siguiente() : reproductor.buscar(reproductor.segundo + 5));
-    else if (e.key === '/') {
+    else if (e.key === '/' && !document.querySelector('dialog[open]')) {
       navegacion.ir('/buscar');
       setTimeout(() => document.getElementById('texto')?.focus());
     } else if (e.key === '?') abierto = true;
